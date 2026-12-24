@@ -61,8 +61,11 @@ def resolve_tasks(target, root):
             cand = os.path.join(target, "tasks.md")
             if os.path.isfile(cand):
                 return cand
-            return _autodetect(target)
-        # Not a path: treat as a feature name under <root>/.specs/features/<name>/
+            found = _autodetect(target)
+            if found:
+                return found
+            # a folder of the project may only share the feature's name
+        # Not a path to a tasks.md: treat as a feature name under <root>/.specs/features/<name>/
         cand = os.path.join(root, ".specs", "features", target, "tasks.md")
         if os.path.isfile(cand):
             return cand
@@ -289,11 +292,15 @@ def screen_led(fdir):
 
 def check_review(fdir):
     """A design is read cold, once, by a fresh sub-agent before Tasks (references/review.md).
-    Without a design.md, or when a capture binds the screen, nothing is checked."""
+    Without a design.md nothing is checked. When a capture binds the screen, or the review did not
+    run, no review is owed; a finding that stands open in review.md still stops the tasks."""
     errors, warnings = [], []
     design = os.path.join(fdir, "design.md")
-    if not os.path.isfile(design) or screen_led(fdir):
+    path = os.path.join(fdir, "review.md")
+    if not os.path.isfile(design):
         return errors, warnings
+    if screen_led(fdir):
+        return check_findings(path, owed=False), warnings
     with open(design, encoding="utf-8", errors="replace") as f:
         mark = _field(f.read().splitlines(), "Reviewed")
     if not mark:
@@ -306,12 +313,11 @@ def check_review(fdir):
             errors.append("`**Reviewed**: not run` names no reason - write what failed")
         else:
             warnings.append(f"design.md: the plan review did not run ({mark}) - a degraded gate")
-        return errors, warnings
+        return errors + check_findings(path, owed=False), warnings
     if low.startswith("dispatched"):
         errors.append("design.md says the plan reviewer is `dispatched` - wait for review.md, resolve every "
                       "finding, then write `**Reviewed**: review.md`")
         return errors, warnings
-    path = os.path.join(fdir, "review.md")
     if not os.path.isfile(path):
         errors.append(f"design.md says `**Reviewed**: {mark}` and there is no review.md beside it")
         return errors, warnings
@@ -321,6 +327,17 @@ def check_review(fdir):
     if "independent" not in who and "sub-agent" not in who:
         errors.append("review.md: `**Reviewer**:` is not an independent sub-agent - a read in the author's context "
                       "is `**Reviewed**: not run - <why>`, never a review")
+    return errors + check_findings(path), warnings
+
+
+def check_findings(path, owed=True):
+    """Each finding of review.md with no resolution, or with one that settles nothing. Without a review
+    `owed`, a file that is missing or holds no table is no error."""
+    errors = []
+    if not os.path.isfile(path):
+        return errors
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
     inside, header, rows, none = False, None, [], False
     for ln in lines:
         st = ln.strip()
@@ -337,15 +354,14 @@ def check_review(fdir):
                 header = [c.lower() for c in cells]
             elif not re.match(r"^[\s:|-]+$", st):
                 rows.append(cells)
-    if header is None and not none:
-        errors.append("review.md: no findings table under `## Findings`, and no `None - <what was probed>`")
-        return errors, warnings
     if header is None:
-        return errors, warnings
+        if owed and not none:
+            errors.append("review.md: no findings table under `## Findings`, and no `None - <what was probed>`")
+        return errors
     col = {k: next((i for i, h in enumerate(header) if h.startswith(k)), None) for k in ("severity", "resolution", "evidence")}
     if col["resolution"] is None:
         errors.append("review.md: the findings table has no `Resolution` column")
-        return errors, warnings
+        return errors
     for r in rows:
         fid = r[0] if r else "?"
         res = r[col["resolution"]] if col["resolution"] < len(r) else ""
@@ -364,7 +380,7 @@ def check_review(fdir):
         elif m.group(1).lower() == "escalated" and not USER_QUOTE_RE.search(m.group(2)):
             errors.append(f"review.md {fid}: escalated with no answer - ask the user and write `escalated - user: "
                           f"\"<their words>\"`")
-    return errors, warnings
+    return errors
 
 
 def red_build(path, root):

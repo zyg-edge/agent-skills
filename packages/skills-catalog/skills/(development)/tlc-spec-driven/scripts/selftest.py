@@ -604,6 +604,50 @@ def run_design_stop():
                 print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
                       f"got exit={code}: {out.strip()[:300]}")
 
+        # A review that says it did not run, or that a capture made unneeded, still holds what review.md left open.
+        not_run = "**Reviewed**: not run - the sub-agent failed twice\n"
+        capture = "\n## Sources\n\n- ![card](captures/card.png) - binding - the card form\n"
+        for desc, mark, sources, resolution, want_code, want_frag in [
+            ("a finding open fails when the review reads not run", not_run, "", "", 1, "R1 is open"),
+            ("a finding open fails when a capture binds", "**Reviewed**: review.md\n", capture, "", 1, "R1 is open"),
+            ("a finding fixed passes when the review reads not run", not_run, "", fixed, 0, "did not run"),
+            ("a finding fixed passes when a capture binds", "", capture, fixed, 0, "0 error"),
+        ]:
+            for argv in ([], ["--execute"]):
+                root = tempfile.mkdtemp(prefix="design-stop-")
+                fdir = os.path.join(root, ".specs", "features", FEATURE)
+                os.makedirs(fdir)
+                write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + sources)
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + APPROVAL + mark)
+                write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", resolution))
+                write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL))
+                code, out = run_script("validate_tasks.py", FEATURE, "--root", root, *argv)
+                shutil.rmtree(root, ignore_errors=True)
+                name = " ".join(["STOP-09", desc, *argv])
+                if code == want_code and want_frag in out:
+                    print(f"  ok      validate_tasks.py: {name}")
+                else:
+                    ok = False
+                    print(f"  BROKEN  validate_tasks.py: {name} - expected exit={want_code}, got {code}: {out.strip()[:300]}")
+
+        # A folder of the project named like the feature does not hide the feature's tasks.md.
+        root = tempfile.mkdtemp(prefix="same-name-")
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        os.makedirs(os.path.join(root, FEATURE))
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL)
+        write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL).replace("`exit 0`", "`exit 3`")
+                       .replace(" - BILL-02\n", "\n"))
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root, cwd=root)
+        write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL).replace("`exit 0`", "`exit 3`"))
+        red, red_out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute", cwd=root)
+        shutil.rmtree(root, ignore_errors=True)
+        if code == 1 and "S1: names no requirement ID" in out and red == 1 and "`exit 3` exit 3" in red_out:
+            print("  ok      validate_tasks.py: STOP-02 a project folder named like the feature does not hide its tasks.md")
+        else:
+            ok = False
+            print(f"  BROKEN  validate_tasks.py: STOP-02 a project folder named like the feature - got {code}, {red}: {out.strip()[:300]}")
+
         # With no tasks.md the spec's own Build line is the one that has to be green.
         root = tempfile.mkdtemp(prefix="design-stop-")
         fdir = os.path.join(root, ".specs", "features", FEATURE)
