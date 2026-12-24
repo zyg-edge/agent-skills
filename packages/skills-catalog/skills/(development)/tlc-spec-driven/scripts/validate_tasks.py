@@ -39,6 +39,8 @@ import os
 import re
 import sys
 
+sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
+
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
 
 REQUIRED_SECTIONS = ["Slices"]
@@ -384,6 +386,9 @@ def red_build(path, root):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="validate_tasks.py", description="Pre-approval checks for a feature tasks.md.")
     p.add_argument("target", nargs="?", default=None)
     p.add_argument("--root", default=".")

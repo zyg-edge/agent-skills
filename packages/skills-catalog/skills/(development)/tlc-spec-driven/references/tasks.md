@@ -50,7 +50,7 @@ Each requirement is proven by a test whose name starts with its ID: `BILL-02 sus
 
 - **A `Run` line runs the feature's tests and prints each test's name.** Many runners print only a summary for passing tests when the output is not a terminal; give the line a reporter that lists them (verbose, spec, or junit written to stdout - for example `bun test --reporter=junit --reporter-outfile=/dev/stdout <files>`). Discover the flag from the repo's runner, then run the line once to see the names.
 - **Runs go one at a time.** `check_proofs.py` never runs two `Run` lines side by side, so tests that share a database or a port stay safe.
-- **`**Slice gate**:`** runs the tests a slice writes or touches; a slice that needs more (a regression file it changes) says so on its own line.
+- **`**Slice gate**:`** is the command that runs the feature's tests after each slice; a slice that needs more (a regression file it changes) says so on its own line.
 - **`**Build**:`** names the repo's build, type check and lint commands and its whole test command (the one CI runs, every existing test included), `;`-separated - a feature's own tests never show that it broke a test it did not touch. `**Build**: none - <why>` only when there are none.
 - **What a test does not prove goes in an optional `## Checks`.** A state a capture draws is proven by its picture, a state no capture draws by a visit, a check no test can make by a command run alone. Each check names the requirement ID it covers:
 

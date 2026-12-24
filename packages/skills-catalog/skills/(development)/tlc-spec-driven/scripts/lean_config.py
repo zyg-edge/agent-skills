@@ -1,10 +1,10 @@
 """
 lean_config.py - what a feature's artifacts say the Verifier owes, read the same way by every gate.
 
-Two facts decide it: whether the feature has a screen (the screen comparison), and whether plan.md's
+Two facts decide it: whether the feature has a screen (the screen comparison), and whether spec.md's
 `## Sources` marks a source binding (the binding-source comparison). The shape of a `Run` group and
-of a proof that reads one lives here too. validate_checks.py, validate_verification.py and
-check_proofs.py act on these, so they live in one place - two copies of the same rule drift until
+of a proof that reads one lives here too. validate_spec.py, validate_tasks.py,
+validate_verification.py and check_proofs.py act on these, so they live in one place - two copies of the same rule drift until
 one gate demands what the other does not.
 
 Every function takes lines already stripped of fenced blocks.
@@ -133,7 +133,7 @@ def plan_has_screen(plan_lines, checks_lines=()):
     """True when the feature puts a screen in front of a user.
 
     A criterion that cites a capture or says the system SHALL show, display, render or hide
-    something is a screen criterion; so is a `browser` proof in checks.md.
+    something is a screen criterion; so is a `browser` proof under `## Checks`.
     """
     for text in plan_criteria(plan_lines):
         if CAPTURE_RE.search(text) or SCREEN_CRITERION_RE.search(text):
@@ -150,5 +150,5 @@ def plan_owes_pictures(plan_lines, checks_lines=()):
 
 
 def plan_marks_binding(plan_lines):
-    """True when plan.md's `## Sources` marks a source binding (the binding-source comparison runs)."""
+    """True when the spec's `## Sources` marks a source binding (the binding-source comparison runs)."""
     return any(BINDING_RE.search(s) and not NOT_BINDING_RE.search(s) for s in _section(plan_lines, "Sources"))

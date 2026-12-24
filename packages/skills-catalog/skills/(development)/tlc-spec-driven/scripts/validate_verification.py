@@ -9,8 +9,8 @@ pass/fail run as the closing step. It reads the artifacts, never the target code
 What it checks:
   ERROR  - no verification.md, or no proofs.md (run check_proofs.py)
   ERROR  - proofs.md written at a commit with code changed since (only .specs/ may change after it), or over uncommitted changes
-  ERROR  - a check in checks.md with no row in proofs.md, or a row that is not `pass`
-  ERROR  - checks.md names `Build:` commands and proofs.md has no Build row, or one that failed
+  ERROR  - a check in tasks.md (spec.md when Tasks was skipped) with no row in proofs.md, or a row that is not `pass`
+  ERROR  - that file names `Build:` commands and proofs.md has no Build row, or one that failed
   ERROR  - no `## Findings` section in verification.md, or a finding whose `Closed` names neither the fix
            commit nor the user's decision quoted (`user: "<their words>"`)
   ERROR  - pictures owed (a criterion cites a capture, or a check is proven in the browser) and no
@@ -20,7 +20,7 @@ What it checks:
   ERROR  - a browser proof that names no `.running.png`, or one that is not on disk
   ERROR  - a `walk` proof and no `**Walked:**` line in the Handoff
   ERROR  - screens.md with no `**Round**:` line, or a round past 2
-  ERROR  - spec.md or tasks.md with no `**Approved**: <date> - user: "<their words>"` line
+  ERROR  - spec.md, design.md or tasks.md with no `**Approved**: <date> - user: "<their words>"` line
   WARN   - the report says self-verified (author == verifier: a degraded gate)
   WARN   - verification.md's git history names its `**Proofs**` at more than one commit: a second
            Verifier ran (there is one per feature; a fix is proven by check_proofs.py)
@@ -38,6 +38,8 @@ import os
 import re
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import _section, checks_file, plan_file, plan_owes_pictures, requirement_ids, unapproved
 
@@ -227,13 +229,13 @@ def _screens_verdicts(fdir, name):
     return errors
 
 
-def _walk_logged(checks_lines, name):
+def _walk_logged(checks_lines, name, holder):
     """A `walk` proof's evidence is the author's `**Walked:**` line; with none, nothing was visited."""
     walks = [ln for ln in checks_lines
              if (m := PROOF_RE.match(ln.strip())) and WALK_PROOF_RE.match(m.group(1).strip())]
     if walks and not any(WALKED_RE.match(ln) for ln in _section(checks_lines, "Handoff")):
         return [
-            f"{name}: checks.md has a `walk` proof but its `## Handoff` has no `**Walked:**` line - "
+            f"{name}: {holder} has a `walk` proof but its `## Handoff` has no `**Walked:**` line - "
             f"the visit the proof names is not on record"
         ]
     return []
@@ -372,7 +374,7 @@ def _check_with_proofs(fdir, name, lines, checks_lines):
                 errors.append(f"{name}: proofs.md has no row for requirement {rid} - run check_proofs.py again")
     build = next((ln.strip() for ln in checks_lines if re.match(r"^\**\s*Build\s*\**\s*:", ln.strip(), re.IGNORECASE)), "")
     if build and "none" not in build.lower()[:15] and "Build" not in seen:
-        errors.append(f"{name}: checks.md names `Build:` commands and proofs.md has no Build row - run check_proofs.py again")
+        errors.append(f"{name}: {os.path.basename(checks_file(fdir))} names `Build:` commands and proofs.md has no Build row - run check_proofs.py again")
 
     # The Verifier probes behavior and does not judge each check's test: no `## Checks` table is owed.
 
@@ -417,7 +419,7 @@ def _check_feature(fdir, name):
     if plan_owes_pictures(plan, checks_lines):
         errors += _screens_verdicts(fdir, name)
         errors += _screen_evidence(fdir, plan, name)
-    errors += _walk_logged(checks_lines, name)
+    errors += _walk_logged(checks_lines, name, os.path.basename(cpath))
     for doc in unapproved(fdir):
         errors.append(
             f"{name}: {doc} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - the spec and "
@@ -464,6 +466,9 @@ def _resolve(root, feature):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(
         prog="validate_verification.py",
         description="Completion gate: a done feature needs a real PASS report its own rows do not contradict.",

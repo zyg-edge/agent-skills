@@ -47,7 +47,7 @@ If listing reveals more than three slices, STOP and create a formal `tasks.md` i
 
 The next open slice in tasks.md, in order, or the one the user names. Slices run in the order written.
 
-### 3. State Implementation Plan
+### 2. State Implementation Plan
 
 Before writing code:
 
@@ -57,14 +57,14 @@ Approach: [brief description]
 Success: [how to verify]
 ```
 
-### 4. Write Tests (derived from spec, not from implementation)
+### 3. Write Tests (derived from spec, not from implementation)
 
 If the slice includes tests (per `.specs/STATE.md` `## Testing` for each layer it touches):
 
 1. Write the test file(s) covering the slice's acceptance criteria.
 2. Tests MUST be derived from the `spec.md` criteria of the IDs the slice closes - **not** from the implementation. Each test encodes what the spec requires; never write tests by reading the code and asserting what it currently does.
 3. Each of those criteria maps to at least one test assertion whose asserted value matches the **spec-defined expected outcome**. Where the spec does not define a precise outcome, note it as a **spec-precision gap** rather than writing a vague assertion and passing silently.
-5. **A control owes a gesture.** A test for a control performs the gesture its criterion names - clicks the button, fills and submits the form - and asserts what the screen shows afterwards. A label in the markup, or a request posting the finished form, proves the control renders, not that it works.
+4. **A control owes a gesture.** A test for a control performs the gesture its criterion names - clicks the button, fills and submits the form - and asserts what the screen shows afterwards. A label in the markup, or a request posting the finished form, proves the control renders, not that it works.
 
 **Build against the binding source.** When a criterion cites a capture, open it before the first line of that screen and compare as you build: run the app in a browser window at the capture's size and put each state next to its capture. A difference gets fixed; one the spec does not allow gets asked.
 
@@ -77,15 +77,15 @@ If the slice includes tests (per `.specs/STATE.md` `## Testing` for each layer i
 If a test is genuinely wrong (tests the wrong behavior per spec), STOP and ask the user
 before modifying it. Never silently change a test.
 
-If the slice does NOT include tests (e.g., entity-only, config-only), skip to Step 4b.
+If the slice does NOT include tests (e.g., entity-only, config-only), skip to step 4.
 
-### 4b. Implement
+### 4. Implement
 
 Write the minimum implementation needed to satisfy the slice's success criteria: pass all relevant tests (when present) and meet the defined verification/gate checks when there are no direct tests.
 
 **HARD CONSTRAINTS:**
 
-- The test-integrity rules from step 4 still hold: do NOT weaken, delete, or skip/disable tests. The tests are the spec - implementation conforms to them, not the reverse.
+- The test-integrity rules from step 3 still hold: do NOT weaken, delete, or skip/disable tests. The tests are the spec - implementation conforms to them, not the reverse.
 - Modify a test only to fix a genuinely wrong assertion, and ask the user first.
 - Minimum code to pass - save structural improvements for later
 
@@ -99,16 +99,16 @@ Follow [coding-principles.md](coding-principles.md):
 
 Run the slice's gate command. This is MANDATORY - not "if applicable."
 
-1. Run the `**Slice gate**:` line of tasks.md, plus any gate the slice adds; after the last slice, the `**Build**:` line
+1. Run the `**Slice gate**:` line of tasks.md, which runs the feature's tests, plus any gate the slice adds; after the last slice, the `**Build**:` line
 2. Non-zero exit code = STOP. Fix the failure. Re-run. Do not proceed until it passes.
 3. Confirm the test count matches expectations (no tests were silently deleted or skipped)
 
 **Tiered gates (from the header of tasks.md):**
 
-| Slice                 | Gate level | What runs                                         |
-| --------------------- | ---------- | ------------------------------------------------- |
-| Every slice           | Slice      | The tests this slice wrote or touched             |
-| The last slice        | Build      | Build + lint + all tests                          |
+| Slice                 | Gate level | What runs                                             |
+| --------------------- | ---------- | ----------------------------------------------------- |
+| Every slice           | Slice      | The feature's tests, those of earlier slices included |
+| The last slice        | Build      | Build + lint + all tests                              |
 
 The gate check is deterministic. The test runner decides if the code is correct,
 not the agent's self-assessment.

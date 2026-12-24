@@ -128,7 +128,7 @@ things sit; layout is the builder's call, held to the design system.
 
 ### 5. Requirement Closure Gate (before confirm)
 
-Before presenting the spec for confirmation, run the three checks below. The spec is not presentable for confirmation until every item is resolved or assumption-logged - this is the guarantee that no requirement leaves the spec silently unclear.
+Before presenting the spec for confirmation, run the four checks below. The spec is not presentable for confirmation until every item is resolved or assumption-logged - this is the guarantee that no requirement leaves the spec silently unclear.
 
 **Scope-tiered:** Large/Complex = full gate; Medium = resolve obvious ambiguities, log the rest as assumptions; Small = skip entirely (consistent with skipping the sweep).
 
@@ -292,5 +292,5 @@ Only when a source binds. Every way the product departs from what it draws, each
 - **Each criterion starts with its ID** - tasks, test names and proofs use it; there is no separate traceability table
 - **Edge cases matter** - What breaks? What's empty? What's huge? Each one is a criterion
 - **Out of Scope prevents creep** - If it's not here, it doesn't get built
-- **Closure gate before confirm** - Three checks: unambiguity + precision, open-questions/assumptions closure, declined gray areas logged; scope-tiered; bounded to stated dimensions; never invents requirements
+- **Closure gate before confirm** - Four checks: unambiguity + precision, open-questions/assumptions closure, declined gray areas logged, the request read again sentence by sentence; scope-tiered; bounded to stated dimensions; never invents requirements
 - **Confirm after the gate passes** - Present the spec for user confirmation only after the closure gate passes and `validate_spec.py` exits clean; the user approves the spec before Design or Tasks

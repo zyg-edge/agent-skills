@@ -2,7 +2,7 @@
 """
 selftest.py - mutation testing against this skill's own gates, plus a smoke run of its tooling.
 
-The gates in validate_plan.py, validate_checks.py and validate_verification.py are only
+The gates in validate_spec.py, validate_tasks.py and validate_verification.py are only
 worth their invocation if they FAIL when the artifact is wrong. A validator that exits 0
 on everything is decoration, and nothing about running it would reveal that. So the same
 discipline the skill demands of a feature applies to the skill: mutate the artifact, run
@@ -21,14 +21,18 @@ Usage:
 Exit codes: 0 all mutants killed and the baseline is clean, 1 otherwise.
 """
 
+import contextlib
 import json
 import importlib.util
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -38,6 +42,26 @@ FEATURE = "billing"
 def shipped(script):
     """The plan and implement skills ship part of these scripts; a case for one they lack is skipped."""
     return os.path.isfile(os.path.join(HERE, script if script.endswith(".py") else script + ".py"))
+
+
+def report_skipped(cases):
+    """One line per script this skill does not ship, with the number of its cases that did not run."""
+    counts = {}
+    for case in cases:
+        script = case[0] if case[0].endswith(".py") else case[0] + ".py"
+        if not shipped(script):
+            counts[script] = counts.get(script, 0) + 1
+    for script, n in sorted(counts.items()):
+        print(f"  skipped {script}: {n} case(s) - this skill does not ship it")
+
+
+def bytecode():
+    """{file: time written} of the skill's __pycache__, to tell what this run left from what stood before it."""
+    folder = os.path.join(HERE, "__pycache__")
+    if not os.path.isdir(folder):
+        return {}
+    return {name: os.path.getmtime(os.path.join(folder, name)) for name in os.listdir(folder)}
+
 
 # (validator, artifact, description, mutation, expected exit, expected message fragment)
 CASES = [
@@ -615,7 +639,7 @@ def run_design_stop():
 
 
 TICKET = r"[A-Z][A-Z0-9]*-\d+: .+"
-STATE = """# STATE
+COMMITS_STATE = """# STATE
 
 ## Commits
 
@@ -628,7 +652,7 @@ STATE = """# STATE
 
 
 def state_of(pattern=TICKET, accepts="ABC-12: Add a login page"):
-    return STATE.replace("{pattern}", pattern).replace("{accepts}", accepts)
+    return COMMITS_STATE.replace("{pattern}", pattern).replace("{accepts}", accepts)
 
 
 def run_commit_format():
@@ -770,6 +794,72 @@ def run_commit_format():
               root=os.path.join(link, "packages", "api"))
     finally:
         shutil.rmtree(base, ignore_errors=True)
+    return ok
+
+
+def run_cleanups():
+    """What a script says is true: the file it names is there, and it leaves nothing in the skill folder."""
+    ok = True
+
+    def tell(script, desc, passed, detail=""):
+        nonlocal ok
+        ok = ok and passed
+        print(f"  ok      {script}: {desc}" if passed else f"  BROKEN  {script}: {desc} - {detail.strip()[:300]}")
+
+    told = io.StringIO()
+    with contextlib.redirect_stdout(told):
+        report_skipped([("not_shipped_a", 1), ("selftest", 2), ("not_shipped_b.py", 3), ("not_shipped_a", 4)])
+    tell("selftest.py", "SELF-01 the cases of a script not shipped are counted, one line per script",
+         told.getvalue().splitlines() == ["  skipped not_shipped_a.py: 2 case(s) - this skill does not ship it",
+                                          "  skipped not_shipped_b.py: 1 case(s) - this skill does not ship it"], told.getvalue())
+
+    # Each script runs from a copy of the folder, with bytecode allowed, on a feature that takes it through its imports.
+    base = tempfile.mkdtemp(prefix="cleanups-")
+    try:
+        copy, root = os.path.join(base, "scripts"), os.path.join(base, "project")
+        shutil.copytree(HERE, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 0`\n")
+        for script, argv in [("validate_spec.py", [FEATURE]), ("validate_tasks.py", [FEATURE, "--execute"]),
+                             ("check_proofs.py", [FEATURE]), ("validate_verification.py", [FEATURE]),
+                             ("check_commit.py", ["feat: x"]), ("lessons.py", ["list"])]:
+            if not shipped(script):
+                continue
+            argv = ["--root", root, *argv] if script == "lessons.py" else [*argv, "--root", root]
+            code, out = run_script(script, *argv, here=copy, env={"PYTHONDONTWRITEBYTECODE": ""})
+            left = os.path.join(copy, "__pycache__")
+            tell(script, "SELF-02 leaves no __pycache__ in the skill folder", not os.path.isdir(left) and "Traceback" not in out, out)
+            shutil.rmtree(left, ignore_errors=True)
+        write_artifact(os.path.join(fdir, "spec.md"), SPEC.format(approval="", confirmed="y", open="none", answers="- none")
+                       .replace(SIZE, "**Size**: \u2192", 1))
+        code, out = run_script("validate_spec.py", FEATURE, "--root", root, env={"PYTHONIOENCODING": "cp1252"})
+        tell("validate_spec.py", "a message with any character prints on a Windows console", code == 1 and "\u2192" in out, out)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+    if shipped("validate_verification"):
+        # The gate names the file that holds the checks: tasks.md, or spec.md when Tasks was skipped.
+        for holder in ("tasks.md", "spec.md"):
+            root = scaffold()
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            checks = read_artifact(os.path.join(fdir, "checks.md")).split("\n", 1)[1]
+            spec = read_artifact(os.path.join(fdir, "plan.md")).replace("\n", "\n\n" + APPROVAL, 1)
+            os.remove(os.path.join(fdir, "checks.md"))
+            os.remove(os.path.join(fdir, "plan.md"))
+            checks += "\n**C99** - The card is reachable\nProof: walk the card page\n"
+            if holder == "tasks.md":
+                write_artifact(os.path.join(fdir, holder), "# Billing Tasks\n\n" + APPROVAL + checks)
+                write_artifact(os.path.join(fdir, "spec.md"), spec)
+            else:
+                write_artifact(os.path.join(fdir, holder), spec + "\n" + checks)
+            proofs = os.path.join(fdir, "proofs.md")
+            write_artifact(proofs, re.sub(r"\| Build \|[^\n]*\n", "", read_artifact(proofs)))
+            code, out = run("validate_verification", root)
+            shutil.rmtree(root, ignore_errors=True)
+            tell("validate_verification.py", f"TEXT-01 names {holder} when it holds the checks",
+                 code == 1 and f"{holder} has a `walk` proof" in out and f"{holder} names `Build:` commands" in out
+                 and "checks.md" not in out, out)
     return ok
 
 
@@ -1032,6 +1122,7 @@ def run_tooling():
 
     ok = run_design_stop() and ok
     ok = run_commit_format() and ok
+    ok = run_cleanups() and ok
 
     # the lessons store has to survive a real round-trip on disk, not only its unit checks
     if not shipped("lessons"):
@@ -1302,6 +1393,10 @@ def run_spec_tooling():
         "size-hole": ("SIZE-02 a reason left as a placeholder fails", "**Size**: Large - [why]", 1, "write " + shape),
         "size-any-case": ("SIZE-02 a size in any case passes", "**size**: large - three parts", 0, "0 error"),
     }
+    rule = '- Q1 replayed delivery: "Suspend once." - criteria BILL-01\n\n---'
+    cases.append(("TEXT-06 the template's --- line after Answers is not read as an answer", dict(plain, answers=rule), 0, "0 error"))
+    cases.append(("TEXT-06 an unquoted answer above the --- line still fails",
+                  dict(plain, answers="- Q1 replayed delivery: suspend once - criteria BILL-01\n\n---"), 1, "no quoted reply: - Q1"))
     cases += [(desc, plain, code, msg, key) for key, (desc, _, code, msg) in sizes.items()]
     ok = True
     try:
@@ -1493,7 +1588,11 @@ def run_proofs_tooling():
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     verbose = "-v" in (argv or sys.argv[1:])
+    before = bytecode()
     if not os.path.isdir(FIXTURES):
         print(f"selftest: fixtures directory missing: {FIXTURES}", file=sys.stderr)
         return 1
@@ -1606,7 +1705,13 @@ def main(argv=None):
         tooling.append(run_spec_tooling())
     if shipped("validate_verification"):
         tooling.append(run_verifier_history())
+    tooling.append(bytecode() == before)
+    print("  ok      selftest.py: SELF-02 this run leaves no __pycache__ in the skill folder" if tooling[-1] else
+          "  BROKEN  selftest.py: SELF-02 this run left bytecode in the skill folder")
     tooling_ok = all(tooling)
+
+    print("\nskipped - cases for scripts other skills ship")
+    report_skipped(CASES + MULTI_CASES + NEGATIVE_CONTROLS + TOOLING)
 
     print(f"\nselftest: {killed} killed, {survived} survived, "
           f"controls {'ok' if controls_ok else 'BROKEN'}, "

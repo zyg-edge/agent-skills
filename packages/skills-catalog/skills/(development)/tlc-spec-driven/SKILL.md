@@ -96,6 +96,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
         ├── design.md        # Architecture & components, and the mechanism behind each Must never row (only for Large/Complex)
+        ├── review.md        # the cold reviewer's findings, each resolved
         ├── tasks.md         # Gate, Run and Build lines; one line per slice with the IDs it closes; ## Handoff
         ├── proofs.md        # written by check_proofs.py: every proof at HEAD, and each run's output
         ├── screens.md       # the screens sub-agent's inventory and verdict, per picture

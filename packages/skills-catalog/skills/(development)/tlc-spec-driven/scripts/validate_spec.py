@@ -46,6 +46,8 @@ import os
 import re
 import sys
 
+sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
+
 from lean_config import BINDING_RE, NOT_BINDING_RE, criterion_id
 
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
@@ -272,7 +274,7 @@ def check(spec_path):
     b = section_bounds(lines, "Answers")
     if b:
         for ln in (lines[i].strip() for i in range(*b)):
-            if not ln.startswith("-") or re.match(r"^-\s*none\b", ln, re.IGNORECASE):
+            if not ln.startswith("-") or re.match(r"^-{3,}$|^-\s*none\b", ln, re.IGNORECASE):
                 continue
             if not re.search(r'["\u201c].+["\u201d]', ln):
                 errors.append(f"## Answers line has no quoted reply: {ln[:80]}")
@@ -479,6 +481,9 @@ def check_sources(lines, spec_path):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(prog="validate_spec.py", description="Closure-gate checks for a feature spec.md.")
     p.add_argument("target", nargs="?", default=None)
     p.add_argument("--root", default=".")

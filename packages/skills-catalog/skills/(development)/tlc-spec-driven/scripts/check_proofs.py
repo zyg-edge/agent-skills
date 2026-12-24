@@ -3,12 +3,13 @@
 check_proofs.py - run the feature's tests as the project runs them, prove each requirement, write proofs.md.
 
 The mechanical half of verification: did each named test run, and pass, at HEAD; do the build,
-type check and lint on checks.md's `Build:` line pass; does each screen check have its picture and
+type check and lint on tasks.md's `Build:` line pass; does each screen check have its picture and
 a `matches` row in screens.md; is each walk logged. A model doing this by hand spends most of the
 Verifier's time on it and gets it less right than a script, so the Verifier reads proofs.md and
 spends its time on judgement.
 
-Each requirement ID in spec.md's `## Requirement Traceability` is proven by a test that names it:
+Each requirement ID a criterion of spec.md starts with (or, in a spec written before 4.8, its
+`## Requirement Traceability` table lists) is proven by a test that names it:
 every `Run <name>:` line runs once, and a requirement passes when a line of a green run's output names
 its ID (`(pass) BILL-02 suspends on a failed charge`) and does not report it skipped, pending or xfail. A run that prints only a summary names nothing,
 so the Run line carries the verbose flag. An ID no output line names reads `no test names it`.
@@ -42,6 +43,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import RUN_PROOF_RE, RUN_RE, checks_file, names_id, plan_file, requirement_ids
 
@@ -191,6 +194,9 @@ def cell(text, width=110):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("feature")
     ap.add_argument("--root", default=".")
