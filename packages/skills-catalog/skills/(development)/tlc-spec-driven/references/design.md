@@ -45,7 +45,14 @@ Every flagged concern MUST include a mitigation - how the design (or a follow-up
 
 ### 2. Define Architecture
 
-**Large/Complex only - approach exploration:** Before committing to a single architecture, present 2-3 viable approaches with trade-offs and a recommendation. Lead with the recommendation to avoid analysis paralysis. All approaches must deliver the same scoped thing (no alternative scopes). Confirm the chosen approach with the user before detailing components. Medium features: skip - design inline.
+**Large/Complex only - walk the user through the approaches.** When more than one approach is viable, the user picks it, before you detail any component:
+
+1. Say how many approaches there are and which one you recommend. All of them deliver the same scoped thing (no alternative scopes).
+2. Show them one at a time, one per message, the recommended one first: what it is, why you propose it, its pluses and its minuses, in plain words. End with a question, talk it over, and show the next one only when the user is ready.
+3. After the last one, compare them in a short table, repeat your recommendation if it still holds, and ask the user to decide. Then stop.
+4. Write each approach under `## Approaches Considered` and the choice on its `**Chosen**:` line, in the user's words. The user may also pick a mix, or something new from the talk.
+
+An approach the talk adds behavior to changes the spec: write the criterion, and ask for the spec's approval again. With one viable approach, say so and why, and go on. Medium features: skip - design inline.
 
 Overview of how components interact, drawn in mermaid: a `sequenceDiagram` for a request and its answer, a `flowchart` when it branches or hands off to a queue or job.
 
@@ -99,6 +106,18 @@ graph TD
     C --> D[Data Store]
     B --> E[Component B]
 ```
+
+---
+
+## Approaches Considered
+
+[Only when more than one was viable]
+
+| Approach | Why proposed | Pluses | Minuses |
+| -------- | ------------ | ------ | ------- |
+| [Name]   | [Why]        | [...]  | [...]   |
+
+**Chosen**: [approach] - user: "[their words]"
 
 ---
 
