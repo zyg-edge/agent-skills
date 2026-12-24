@@ -22,7 +22,7 @@ This is where code gets written. Every slice follows the same cycle: plan → im
 
 ### Before implementing: the approvals
 
-Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Run it when Tasks was skipped too. Execute starts only when `spec.md`, and `design.md` and `tasks.md` when they exist, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once, the one in `spec.md` when there is no `tasks.md`; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
+Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Run it when Tasks was skipped too. A Small feature has no `spec.md`, so there is nothing for it to read: skip it. Execute starts only when `spec.md`, and `design.md` and `tasks.md` when they exist, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once, the one in `spec.md` when there is no `tasks.md`; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
 
 ### 0. List the Slices (MANDATORY when Tasks phase was skipped)
 
@@ -160,11 +160,11 @@ Each slice gets its own commit immediately after verification. Never put two sli
 
 **Format:** the repo's own commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
 
-**Save the repo's format before the first commit**, once per project. Look in `AGENTS.md`, `CONTRIBUTING.md`, the commit hooks and the CI checks, then in the last commits on the main branch.
+**Save the repo's format before the first commit**, once per project. When `## Commits` already holds a format, in this copy or in the main one, use it and save nothing. Otherwise look in `AGENTS.md`, `CONTRIBUTING.md`, the commit hooks and the CI checks, then in the last commits on the main branch.
 
 - The repo uses Conventional Commits, or names no format: leave the section out. `check_commit.py` holds the message to Conventional Commits.
-- The repo uses another format: write it under `## Commits` in `.specs/STATE.md`, in the shape [memory.md](memory.md) shows. `check_commit.py` holds every header to it, and still refuses a weakened test. Save at least one real commit message of the project beside it, copied from the history, as an example it accepts.
-- Which copy of `.specs/STATE.md`, for a first save: run `git check-ignore -q .specs/STATE.md`. Exit 0 means git ignores it, so save in the project's main working copy, where every worktree reads it. Exit 1 means the repo shares it, so save in this working copy and let git carry it.
+- The repo uses another format: write it under `## Commits` in `.specs/STATE.md`, in the shape [memory.md](memory.md) shows. `check_commit.py` holds every header to it, and still refuses a weakened test. Save at least one real commit message of the project beside it, copied from the history, as an example it accepts. When no commit uses the format yet, take the example the repo's docs give, and replace it with a real one once there is one.
+- Which copy of `.specs/STATE.md`, for a first save: run `git check-ignore -q .specs/STATE.md`. Exit 0 means git ignores it, so save in the project's main working copy, where every worktree reads it. Exit 1 means the repo shares it, so save in this working copy: the first commit of the feature carries it.
 
 **Learn from a refused message.** When `check_commit.py`, a hook of the project or its CI refuses a message, first find out which is wrong, the message or the saved format:
 
@@ -177,7 +177,7 @@ Each slice gets its own commit immediately after verification. Never put two sli
 
 - One slice = one commit
 - Description references what was DONE, not what was planned
-- Include only files the slice touches - plus the `tasks.md` mark for this slice when the repo tracks `.specs/`
+- Include only files the slice touches - plus the `tasks.md` mark for this slice, and a `## Commits` section just saved or corrected, when the repo tracks `.specs/`
 - Never sneak in "while I'm here" changes
 - The slice's tests go in the same commit
 

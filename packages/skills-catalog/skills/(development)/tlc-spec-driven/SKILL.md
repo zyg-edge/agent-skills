@@ -43,7 +43,7 @@ Plan and implement features with precision. Thin vertical slices. Right tools. Z
 | --- | --- |
 | Before presenting the spec | `validate_spec.py <feature>` - the size and its reason, EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
 | Before presenting the tasks | `validate_tasks.py <feature>` - the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, each slice names the IDs it closes, every requirement closed by a slice, `Slice gate`, `Run` and `**Build**:` lines, a proof on each optional check |
-| Before the first slice | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: it reads the `**Build**:` line of `spec.md` |
+| Before the first slice | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: `spec.md` then owes the `**Build**:` line. Small has no `spec.md` and skips it |
 | Before each commit | `check_commit.py --message "<msg>"` - the message, and no test deleted, skipped, suppressed or with assertions lost against `HEAD`; it also prints what follows the last slice |
 | After the last slice, and after the fix | `check_proofs.py <feature>` - one row per requirement, writes `proofs.md` |
 | Before declaring the feature done | `validate_verification.py <feature>` - proofs green at the last code commit (only `.specs/` files other than spec.md and tasks.md may change after it), clean tree, findings closed (a commit, or the user's words), pictures judged in round 1 or 2 (a row the user accepted passes), walk logged, every approval written |
@@ -51,7 +51,7 @@ Plan and implement features with precision. Thin vertical slices. Right tools. Z
 
 Skip a script only when no code-execution tool is available; then perform the same checks by reading the artifact.
 
-**Before Execute:** read [implement.md](references/implement.md) completely and run `validate_tasks.py <feature> --execute`, which also requires every approval in the user's words. The slices are built in the main window, one at a time.
+**Before Execute:** read [implement.md](references/implement.md) completely and run `validate_tasks.py <feature> --execute` (not for Small), which also requires every approval in the user's words. The slices are built in the main window, one at a time.
 
 **Write each fact once.** A criterion lives in spec.md, a user's answer under `## Answers`, a build decision in design.md, how the repo tests in STATE.md `## Testing`, the order of slices in tasks.md. Every other file names it by its ID; nothing is copied to be kept in step by hand.
 
@@ -87,7 +87,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 
 ```
 .specs/
-├── STATE.md            # Project memory: Decisions log (AD-NNN), ## Testing (once per repo), Handoff snapshot
+├── STATE.md            # Project memory: Decisions log (AD-NNN), ## Testing (once per repo), ## Commits (the repo's own commit format), Handoff snapshot
 ├── LESSONS.md          # Self-improving lessons playbook (rendered by scripts/lessons.py - do not hand-edit)
 ├── lessons.json        # Canonical lessons state (machine-owned)
 └── features/

@@ -57,7 +57,7 @@ Only for a repo whose format is not Conventional Commits. `check_commit.py` read
 ```
 
 - **Commit format** is a Python regular expression that the whole header has to match, not only a part of it.
-- **Accepts** is a real commit message of the project, and there is at least one. **Refuses** is a message the project does not take. Repeat a line for each example. The check fails when the format and an example disagree.
+- **Accepts** is a real commit message of the project, and there is at least one; until the project has a commit in the format, an example from its docs stands in. **Refuses** is a message the project does not take. Repeat a line for each example. The check fails when the format and an example disagree.
 - **Source** is where the repo says so: a file, a hook, a CI check or the commit history.
 
 **Where it lives.** `check_commit.py` reads this working copy first. In a linked git worktree whose `STATE.md` has no format, it then reads the project's main working copy. So a repo that ignores `.specs/` saves it once, in the main working copy. A later change goes to the file the check read.
@@ -170,7 +170,8 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | --- | --- |
 | `spec.md` with no `**Approved**:` line | Specify: open questions still the user's - present the spec with them and stop |
 | `design.md` reading `**Reviewed**: dispatched` | wait for review.md, then resolve every finding |
-| `design.md` reviewed, or bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
+| `design.md` still being written: a section of the design missing, or a `[placeholder]` left in it | Design: finish it first, then the review when one is owed, then the design stop |
+| `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
 | an open slice | Execute it; one whose commit is on the branch is done - mark it |
