@@ -17,6 +17,7 @@ What it checks (heuristic markdown inspection, not a full parser):
            not cited by a criterion, or not shown as an image (`![..](captures/..)`)
   ERROR  - a binding source and no `## Differences from the source`, or a row not confirmed under an
            active AD-NNN in .specs/STATE.md
+  ERROR  - no `**Size**: <Small|Medium|Large|Complex> - <reason>` line, or one in another shape
   WARN   - an AC has SHALL but no recognizable EARS lead keyword
   WARN   - template placeholder rows are still present (spec not filled in)
   WARN   - open questions are not explicitly resolved
@@ -63,6 +64,9 @@ REQUIRED_SECTIONS = [
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 PLACEHOLDER_RE = re.compile(r"^\s*\[.+\]\s*$")
+SIZE_LINE_RE = re.compile(r"^\**\s*Size\s*\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
+SIZE_RE = re.compile(r"^(Small|Medium|Large|Complex)\s*[-\u2013\u2014]\s*(\S.*)$", re.IGNORECASE)
+SIZE_SHAPE = "`**Size**: <Small|Medium|Large|Complex> - <reason>`"
 STATUS_VALUES = {"pending", "in design", "in tasks", "implementing", "verified"}
 
 
@@ -161,6 +165,22 @@ def classify_ears(text):
     return (True, "warn: SHALL present but no EARS lead keyword")
 
 
+def check_size(lines):
+    """The size decides which stops the user gets, so the spec names it and says why."""
+    in_fence = False
+    for ln in lines:
+        if ln.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        m = None if in_fence else SIZE_LINE_RE.match(ln.strip())
+        if m:
+            size = SIZE_RE.match(m.group(1).strip())
+            if size and not PLACEHOLDER_RE.match(size.group(2)):
+                return []
+            return [f"the size reads '{m.group(1).strip()[:40]}' - write {SIZE_SHAPE}"]
+    return [f"the spec names no size - write {SIZE_SHAPE} under the approval line"]
+
+
 def check(spec_path):
     with open(spec_path, "r", encoding="utf-8") as f:
         text = f.read()
@@ -171,6 +191,7 @@ def check(spec_path):
     for name in REQUIRED_SECTIONS:
         if section_bounds(lines, name) is None:
             errors.append(f"missing required section: ## {name}")
+    errors += check_size(lines)
 
     # 2. Acceptance criteria are EARS-shaped (have a SHALL) and each starts with its own ID.
     in_ac = False

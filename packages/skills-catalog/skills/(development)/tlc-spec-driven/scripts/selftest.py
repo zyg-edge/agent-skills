@@ -953,9 +953,12 @@ def result_rows(text):
     return rows
 
 
+SIZE = "**Size**: Medium - one rule and its test"
 SPEC = """# Billing Specification
 
 {approval}
+**Size**: Medium - one rule and its test
+
 ## Problem Statement
 
 A failed charge leaves the account active.
@@ -1126,6 +1129,20 @@ def run_spec_tooling():
         ("External behavior: None with a reason passes",
          dict(approval="", confirmed="y", open="none", answers=quoted), 0, "0 error", "eb-none"),
     ]
+    plain = dict(approval="", confirmed="y", open="none", answers=quoted)
+    shape = "`**Size**: <Small|Medium|Large|Complex> - <reason>`"
+    sizes = {
+        "size-none": ("SIZE-01 a spec with no size fails and shows the line", "", 1, "no size - write " + shape),
+        "size-fenced": ("SIZE-01 a size inside a code block does not count", "```\n" + SIZE + "\n```", 1, "no size"),
+        "size-unknown": ("SIZE-02 an unknown size fails", "**Size**: Huge - many parts", 1, "write " + shape),
+        "size-bare": ("SIZE-02 a size with no reason fails", "**Size**: Large", 1, "write " + shape),
+        "size-dash": ("SIZE-02 a size with an empty reason fails", "**Size**: Large - ", 1, "write " + shape),
+        "size-template": ("SIZE-02 a size line left as the template fails",
+                          "**Size**: [Small / Medium / Large / Complex] - [why]", 1, "write " + shape),
+        "size-hole": ("SIZE-02 a reason left as a placeholder fails", "**Size**: Large - [why]", 1, "write " + shape),
+        "size-any-case": ("SIZE-02 a size in any case passes", "**size**: large - three parts", 0, "0 error"),
+    }
+    cases += [(desc, plain, code, msg, key) for key, (desc, _, code, msg) in sizes.items()]
     ok = True
     try:
         for desc, fields, want_code, want_msg, *drop in cases:
@@ -1140,6 +1157,7 @@ def run_spec_tooling():
                      "eb-assumed": (EB, EB.replace("| doc |", "| assumed |")),
                      "eb-empty": (EB, ""),
                      "eb-none": (EB, "\nNone - no third party is called\n")}
+            edits.update({key: (SIZE, line) for key, (_, line, _, _) in sizes.items()})
             if drop and drop[0] in edits:
                 old, new = edits[drop[0]]
                 text = text.replace(old, new, 1)
@@ -1155,6 +1173,16 @@ def run_spec_tooling():
                 ok = False
                 print(f"  BROKEN  validate_spec.py: {desc} - expected exit={want_code} and {want_msg!r}, got {code}")
                 print("          " + out.strip().replace("\n", "\n          "))
+        # A spec approved before the size was asked for does not stop its build half way.
+        write_artifact(os.path.join(fdir, "spec.md"),
+                       SPEC.format(approval=approved, confirmed="y", open="none", answers=quoted).replace(SIZE, "", 1))
+        write_artifact(os.path.join(fdir, "tasks.md"), TASKS.format(approval=approved).replace("BILL-02", "BILL-01"))
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute")
+        if code == 0:
+            print("  ok      validate_tasks.py --execute: an approved spec with no size still builds")
+        else:
+            ok = False
+            print(f"  BROKEN  validate_tasks.py --execute: an approved spec with no size - got {code}: {out.strip()[:300]}")
         write_artifact(os.path.join(fdir, "spec.md"),
                        SPEC.format(approval=approved, confirmed="n", open="none", answers=quoted))
         write_artifact(os.path.join(fdir, "tasks.md"), TASKS.format(approval=approved))

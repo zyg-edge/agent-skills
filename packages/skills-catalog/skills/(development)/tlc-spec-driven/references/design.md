@@ -82,7 +82,7 @@ When the design is complete and before Tasks, one fresh sub-agent that never saw
 
 ### 7. Present and stop
 
-When every finding is resolved - at once when a capture binds and nothing was read cold - present the design and stop: this is a stop for a human, after the spec and before Tasks. Lead with what will change and how it works, in plain words, then what the review changed. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written. `validate_tasks.py` refuses the tasks, and the build, without it.
+When every finding is resolved - at once when a capture binds and nothing was read cold - judge the size again (SKILL.md, Auto-Sizing), then present the design and stop: this is a stop for a human, after the spec and before Tasks. Lead with what will change and how it works, in plain words, then what the review changed, then the size if it changed. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written. `validate_tasks.py` refuses the tasks, and the build, without it.
 
 ## Template: `.specs/features/[feature]/design.md`
 

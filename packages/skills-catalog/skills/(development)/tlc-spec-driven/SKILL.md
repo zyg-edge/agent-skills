@@ -41,7 +41,7 @@ Plan and implement features with precision. Thin vertical slices. Right tools. Z
 
 | When | Command |
 | --- | --- |
-| Before presenting the spec | `validate_spec.py <feature>` - EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
+| Before presenting the spec | `validate_spec.py <feature>` - the size and its reason, EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
 | Before presenting the tasks | `validate_tasks.py <feature>` - the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, each slice names the IDs it closes, every requirement closed by a slice, `Slice gate`, `Run` and `**Build**:` lines, a proof on each optional check |
 | Before the first slice | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: it reads the `**Build**:` line of `spec.md` |
 | Before each commit | `check_commit.py --message "<msg>"` - the message, and no test deleted, skipped, suppressed or with assertions lost against `HEAD`; it also prints what follows the last slice |
@@ -57,7 +57,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 
 ## Auto-Sizing: The Core Principle
 
-**The complexity determines the depth, not a fixed pipeline.** Before starting any feature, assess its scope and apply only what's needed:
+**The complexity determines the depth, not a fixed pipeline.** Before starting any feature, assess its scope, say the size to the user, and apply only what's needed:
 
 | Scope       | What                     | Specify                                                 | Design                                          | Tasks                         | Execute                                               |
 | ----------- | ------------------------ | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
@@ -74,6 +74,13 @@ Skip a script only when no code-execution tool is available; then perform the sa
 - **Discuss is triggered within Specify** when the agent detects gray areas that need user input, or when the feature has any implicit-requirement dimension present (persistence/state, external calls, auth, payments, concurrency, state transitions)
 - **Interactive UAT is triggered within Execute** only for user-facing features with complex behavior
 
+**The user knows the size.** It decides which stops they get, so it is never picked in silence:
+
+- **Say the size when you present the spec:** the size, why, and the stops it brings. Write it as `**Size**: <size> - <reason>` in spec.md. For Small there is no spec.md: say it in chat, in one line. Change it when the user asks.
+- **Judge the size again** when the spec, the design or the tasks are finished, and when the build shows more work than planned.
+- **When it changes,** tell the user the new size, why it changed and which stops that adds or drops, and update the `**Size**:` line in the same turn.
+- **When it gets smaller,** ask the user before you drop a stop, and keep the stop until they agree.
+
 **Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the slices inline (see [implement.md](references/implement.md)). If that listing reveals more than three slices, STOP and create a formal `tasks.md` - the Tasks phase was wrongly skipped.
 
 ## .specs Structure
@@ -85,7 +92,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 ├── lessons.json        # Canonical lessons state (machine-owned)
 └── features/
     └── [feature]/
-        ├── spec.md          # Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
+        ├── spec.md          # Size, Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
         ├── design.md        # Architecture & components, and the mechanism behind each Must never row (only for Large/Complex)

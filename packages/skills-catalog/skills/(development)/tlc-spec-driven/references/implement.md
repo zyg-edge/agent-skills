@@ -41,7 +41,7 @@ If there is no `tasks.md` for this feature, you MUST list the slices before writ
 - Independently verifiable (its tests prove it before moving on)
 - Independently committable (gets its own commit)
 
-If listing reveals more than three slices, STOP and create a formal `tasks.md` instead. The Tasks phase was wrongly skipped.
+If listing reveals more than three slices, STOP and create a formal `tasks.md` instead. The Tasks phase was wrongly skipped: judge the size again and tell the user.
 
 ### 1. Pick the Slice
 
@@ -189,6 +189,7 @@ This is a plain git hook, not tied to any editor or assistant. Skip it if the pr
 
 During implementation, you will notice things that could be improved, refactored, or added. **Do not act on them.** Instead:
 
+- If the slice takes more work than planned: judge the size again (SKILL.md, Auto-Sizing) and tell the user when it changes, with the stops that adds
 - If it's a bug: surface it to the user (or capture it for a later slice)
 - If it's an improvement: add it to the feature's `context.md` under "Deferred Ideas" (or surface it to the user if there is no `context.md`)
 - If it's related to the current slice: only include it if a criterion the slice closes asks for it

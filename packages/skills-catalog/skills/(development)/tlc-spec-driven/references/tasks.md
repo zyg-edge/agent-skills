@@ -73,7 +73,7 @@ Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It 
 
 ### 6. Present and stop
 
-Present the slices for approval and stop: this is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
+Judge the size again (SKILL.md, Auto-Sizing): the slices show the real amount of work. Then present them for approval, say the size if it changed, and stop: this is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
 
 ---
 
