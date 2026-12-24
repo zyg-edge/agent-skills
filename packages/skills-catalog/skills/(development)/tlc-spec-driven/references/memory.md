@@ -43,7 +43,7 @@ If any one is missing, skip it: an easily-reversed choice you will just reverse;
 
 ### `## Handoff` - pause snapshot (~500 tokens, overwritten each pause)
 
-Written only when the user pauses or a session ends on purpose. A compaction gives no warning, so the live state of a feature is never here: it is the feature's own files - `spec.md` and `tasks.md` (`**Approved**:` lines, completion marks, `## Handoff` with `**Settled mid-build:**`, `**Dispatched:**` and `**Walked:**`), `proofs.md`, `verification.md`, `screens.md` - and git. On resume, this snapshot is a starting hypothesis reconciled against them (see Resume below).
+Written only when the user pauses or a session ends on purpose. A compaction gives no warning, so the live state of a feature is never here: it is the feature's own files - `spec.md`, `design.md` and `tasks.md` (`**Approved**:` lines, completion marks, `## Handoff` with `**Settled mid-build:**`, `**Dispatched:**` and `**Walked:**`), `proofs.md`, `verification.md`, `screens.md` - and git. On resume, this snapshot is a starting hypothesis reconciled against them (see Resume below).
 
 **Format:**
 
@@ -143,7 +143,9 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | The files show | Next |
 | --- | --- |
 | `spec.md` with no `**Approved**:` line | Specify: open questions still the user's - present the spec with them and stop |
-| no `tasks.md`, and the scope owes one | Design or Tasks; a design.md reading `**Reviewed**: dispatched` waits for review.md |
+| `design.md` reading `**Reviewed**: dispatched` | wait for review.md, then resolve every finding |
+| `design.md` reviewed, or bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
+| no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
 | an open task | Execute it; one whose commit is on the branch is done - mark it |
 | every task done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |

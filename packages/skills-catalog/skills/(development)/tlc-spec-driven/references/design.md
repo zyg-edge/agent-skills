@@ -73,13 +73,17 @@ If the feature involves data, define models before implementation.
 
 When the design is complete and before Tasks, one fresh sub-agent that never saw the chat reads spec.md and design.md and reports what contradicts the code, what nobody decided and the failures nothing handles. One round; you resolve each finding as fixed, contested with a file, or escalated to the user. Follow [review.md](review.md). `validate_tasks.py` refuses the tasks while design.md has no `**Reviewed**:` line or review.md has an open finding.
 
+### 7. Present and stop
+
+When every finding is resolved - at once when a capture binds and nothing was read cold - present the design and stop: this is a stop for a human, after the spec and before Tasks. Lead with what will change and how it works, in plain words, then what the review changed. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written. `validate_tasks.py` refuses the tasks, and the build, without it.
+
 ## Template: `.specs/features/[feature]/design.md`
 
 ````markdown
 # [Feature] Design
 
 **Spec**: `.specs/features/[feature]/spec.md`
-**Status**: Draft | Approved
+**Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
 **Reviewed**: [dispatched, then review.md - or not run - <what failed>; omit when a capture binds]
 
 ---
@@ -212,4 +216,4 @@ One row per spec `## Must never` row: the mechanism that prevents it - a guard i
 - **Keep it visual** - Diagrams save 1000 words
 - **Small components** - If component does 3+ things, split it
 - **Flag concerns inline** - Risks found during research go in Risks & Concerns with a mitigation
-- **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved before the slices are written
+- **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved, then the user approves the design, before the slices are written

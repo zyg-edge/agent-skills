@@ -20,7 +20,7 @@
 
 ### 1. Read the design
 
-Read `.specs/features/[feature]/design.md` and its `review.md` before writing the slices. Every review finding is resolved first ([review.md](review.md)).
+Read `.specs/features/[feature]/design.md` and its `review.md` before writing the slices. Every review finding is resolved and the user has approved the design first ([review.md](review.md)).
 
 ### 2. How this repo tests - once per repo
 
@@ -69,11 +69,11 @@ A slice is done when the tests named after its IDs pass, the slice gate passes a
 
 ### 5. Validate before presenting (MANDATORY)
 
-Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It checks that the plan was read cold with no finding open, that each slice names IDs the spec defines, that every requirement is closed by a slice, the `Slice gate`, `Run` and `Build` lines, and a proof on each optional check. A non-zero exit means fix before presenting.
+Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It checks that the plan was read cold with no finding open and that the user approved the design, that each slice names IDs the spec defines, that every requirement is closed by a slice, the `Slice gate`, `Run` and `Build` lines, and a proof on each optional check. A non-zero exit means fix before presenting.
 
 ### 6. Present and stop
 
-Present the slices for approval and stop: this is the second stop for a human, after the spec. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
+Present the slices for approval and stop: this is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
 
 ---
 

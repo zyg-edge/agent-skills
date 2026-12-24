@@ -528,6 +528,92 @@ Proof: run unit | ✓ billing > suspends on a failed charge
 """
 
 
+APPROVAL = '**Approved**: 2026-10-25 - user: "Aprovado, pode seguir."\n'
+REVIEW = ("# Billing Plan Review\n\n**Reviewer**: independent sub-agent (author != reviewer)\n\n## Findings\n\n"
+          "| ID | Severity | Finding | Evidence | Resolution |\n| --- | --- | --- | --- | --- |\n"
+          "| R1 | Major | no retry on a failed charge | src/billing.ts:42 | {resolution} |\n")
+
+
+def run_design_stop():
+    """The user approves design.md before Tasks, and no path to the build goes around that stop."""
+    ok = True
+    no_design = "design.md has no `**Approved**"
+    fixed = "fixed - design.md Components"
+    if shipped("validate_tasks"):
+        # (description, design approval or None for no design.md, resolution of R1, with tasks.md, argv, exit, message)
+        for desc, mark, resolution, tasks, argv, want_code, want_frag in [
+            ("STOP-01 a design with no approval fails", "", fixed, True, [], 1, no_design),
+            ("STOP-01 a design with no approval fails with --execute", "", fixed, True, ["--execute"], 1, no_design),
+            ("STOP-01 a design with no approval fails with no tasks.md", "", fixed, False, [], 1, no_design),
+            ("STOP-01 a design with no approval fails with --execute and no tasks.md", "", fixed, False, ["--execute"],
+             1, no_design),
+            ("STOP-02 an approved design passes", APPROVAL, fixed, True, [], 0, "0 error"),
+            ("STOP-02 an approved design passes with --execute", APPROVAL, fixed, True, ["--execute"], 0, "0 error"),
+            ("STOP-02 an approved design passes with --execute and no tasks.md", APPROVAL, fixed, False, ["--execute"],
+             0, "0 error"),
+            ("STOP-03 a design approval with no date fails", '**Approved**: user: "ok"\n', fixed, True, [], 1, no_design),
+            ("STOP-03 a design approval with no user's words fails", "**Approved**: 2026-10-25 - agent, it is complete\n",
+             fixed, True, [], 1, no_design),
+            ("STOP-05 no design.md asks for no design approval", None, fixed, True, ["--execute"], 0, "0 error"),
+            ("STOP-05 no design.md and no tasks.md asks for no design approval", None, fixed, False, ["--execute"],
+             0, "0 error"),
+            ("STOP-09 an approved design with a finding open fails", APPROVAL, "", True, [], 1, "R1 is open"),
+            ("STOP-09 an approved design with a finding open fails with no tasks.md", APPROVAL, "", False, ["--execute"],
+             1, "R1 is open"),
+        ]:
+            root = tempfile.mkdtemp(prefix="design-stop-")
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            os.makedirs(fdir)
+            write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 0`\n")
+            if mark is not None:
+                write_artifact(os.path.join(fdir, "design.md"),
+                               "# Billing Design\n\n" + mark + "**Reviewed**: review.md\n\n## Components\n")
+                write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", resolution))
+            if tasks:
+                write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL))
+            code, out = run_script("validate_tasks.py", FEATURE, "--root", root, *argv)
+            shutil.rmtree(root, ignore_errors=True)
+            if code == want_code and want_frag in out and out.count(no_design) <= 1:
+                print(f"  ok      validate_tasks.py: {desc}")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
+                      f"got exit={code}: {out.strip()[:300]}")
+
+        # With no tasks.md the spec's own Build line is the one that has to be green.
+        root = tempfile.mkdtemp(prefix="design-stop-")
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 3`\n")
+        red, red_out = run_script("validate_tasks.py", "--root", root, "--execute")
+        empty, _ = run_script("validate_tasks.py", "nothing-here", "--root", root)
+        shutil.rmtree(root, ignore_errors=True)
+        if red == 1 and "`exit 3` exit 3" in red_out and empty == 2:
+            print("  ok      validate_tasks.py: with no tasks.md, a red Build line in spec.md fails and no feature exits 2")
+        else:
+            ok = False
+            print(f"  BROKEN  validate_tasks.py: with no tasks.md - red exit={red}, empty exit={empty}: {red_out.strip()[:300]}")
+
+    if shipped("validate_verification"):
+        for desc, mark, want_code in [("STOP-04 a feature whose design has no approval fails", "", 1),
+                                      ("STOP-04 a feature whose design is approved passes", APPROVAL, 0)]:
+            root = scaffold()
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + mark)
+            for old, new in (("checks.md", "tasks.md"), ("plan.md", "spec.md")):
+                title, rest = read_artifact(os.path.join(fdir, old)).split("\n", 1)
+                os.remove(os.path.join(fdir, old))
+                write_artifact(os.path.join(fdir, new), f"{title}\n\n{APPROVAL}{rest}")
+            code, out = run("validate_verification", root)
+            shutil.rmtree(root, ignore_errors=True)
+            if code == want_code and (no_design in out) == (want_code == 1):
+                print(f"  ok      validate_verification.py: {desc}")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_verification.py: {desc} - exit {code}: {out.strip()[:300]}")
+    return ok
+
+
 def run_tooling():
     """Exercise the scripts the skill ships beyond the validators.
 
@@ -752,7 +838,7 @@ def run_tooling():
                 crit += ("\n## Must never\n\n| # | Must never | Criterion |\n| --- | --- | --- |\n"
                          "| N1 | An account stays active after a failed charge | BILL-02 |\n")
                 mech = "| N1 | the charge handler suspends in the same transaction |\n" if "passes" in desc else ""
-                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n**Reviewed**: review.md\n\n"
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + approval + "**Reviewed**: review.md\n\n"
                                "## Must never\n\n| # | Mechanism |\n"
                                "| --- | --- |\n" + mech + "\n## Risks & Concerns\n\nNone found\n")
                 write_artifact(os.path.join(fdir, "review.md"), "# Billing Plan Review\n\n**Reviewer**: independent "
@@ -761,7 +847,7 @@ def run_tooling():
                 mark = {"no Reviewed": "", "dispatched": "**Reviewed**: dispatched\n",
                         "not run": "**Reviewed**: not run - no sub-agent in this harness\n"}
                 line = next((v for k, v in mark.items() if k in desc), "**Reviewed**: review.md\n")
-                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + line + "\n## Components\n")
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + approval + line + "\n## Components\n")
                 res = {"left open": "", "no user's": "escalated - the user decides",
                        "contested with no file": "contested - intentional",
                        "resolved": "fixed - design.md Components names the retry queue"}
@@ -784,6 +870,8 @@ def run_tooling():
                 ok = False
                 print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
                       f"got exit={code}: {out.strip()[:300]}")
+
+    ok = run_design_stop() and ok
 
     # the lessons store has to survive a real round-trip on disk, not only its unit checks
     if not shipped("lessons"):

@@ -10,10 +10,11 @@ A second read in the author's context is not this review: it reapplies the think
 
 1. Write `**Reviewed**: dispatched` under the title of design.md, then dispatch one fresh sub-agent with the brief below. A session that finds `dispatched` waits for `review.md`; it never sends a second reviewer.
 2. Resolve every finding in one pass, in the main window, by the rules below.
-3. Write `**Reviewed**: review.md`. Escalations reach the user together, once, before the tasks are presented.
-4. `validate_tasks.py` refuses the tasks while a finding is open.
+3. Ask the user every escalation together, once, and write the answers into the files.
+4. With no finding left open, write `**Reviewed**: review.md`, then go to the design stop: present the design for approval ([design.md](design.md) step 7). Never ask for that approval in the message that carries an escalation: its answer can still change the design.
+5. `validate_tasks.py` refuses the tasks while a finding is open or the design is not approved.
 
-There is one round and no second reviewer. **No sub-agent, or it fails twice:** write `**Reviewed**: not run - <what failed>` and go on; the gate warns.
+There is one round and no second reviewer. **No sub-agent, or it fails twice:** write `**Reviewed**: not run - <what failed>` and go to the design stop; the gate warns.
 
 ## What the Reviewer Receives
 

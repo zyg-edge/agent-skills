@@ -127,4 +127,4 @@ Write it in the turn the answers arrive, each reply quoted verbatim under spec.m
 - **Scope is sacred** - Deferred Ideas captures scope creep without losing ideas
 - **User = visionary, Agent = builder** - Ask about how they imagine it, not about technical implementation
 - **Don't ask about:** Technical architecture, performance, implementation details - that's Design's job
-- **Confirm before Design** - User approves context.md before moving to design phase
+- **No stop of its own** - The answers are approved with the spec, never as a separate file

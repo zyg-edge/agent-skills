@@ -19,7 +19,7 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - in the optional `## Checks`: a check with no `Proof:`, or a `run <name>` proof with no
            `Run <name>:` line or no expected line after `|`
   ERROR  - with --execute: spec.md still holds a Confirmed n assumption after its approval
-  ERROR  - with --execute: spec.md or tasks.md has no `**Approved**: <date> - user: "<their words>"`
+  ERROR  - design.md has no `**Approved**: <date> - user: "<their words>"`; with --execute, spec.md and tasks.md too
   ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first slice
 
 Usage:
@@ -81,6 +81,26 @@ def _autodetect(root):
         "validate_tasks: multiple features found; pass one explicitly:\n  "
         + "\n  ".join(os.path.join(base, f, "tasks.md") for f in features)
     )
+
+
+def resolve_feature(target, root):
+    """The folder of a feature whose Tasks phase was skipped (spec.md or design.md, no tasks.md), or None."""
+    def planned(d):
+        return any(os.path.isfile(os.path.join(d, name)) for name in ("design.md", "spec.md"))
+    if target:
+        for d in (target, os.path.join(root, ".specs", "features", target)):
+            if planned(d):
+                return d
+        if not os.path.isdir(target):
+            return None
+        root = target
+    base = os.path.join(root, ".specs", "features")
+    if not os.path.isdir(base):
+        return None
+    found = [os.path.join(base, d) for d in sorted(os.listdir(base)) if planned(os.path.join(base, d))]
+    if len(found) > 1:
+        raise SystemExit("validate_tasks: multiple features found; pass one explicitly:\n  " + "\n  ".join(found))
+    return found[0] if found else None
 
 
 def section_present(lines, name):
@@ -374,31 +394,36 @@ def main(argv=None):
     args = p.parse_args(argv)
 
     tasks_path = resolve_tasks(args.target, args.root)
-    if not tasks_path:
-        print("validate_tasks: could not locate a tasks.md. Pass a path or run from the project root.", file=sys.stderr)
+    fdir = os.path.dirname(os.path.abspath(tasks_path)) if tasks_path else resolve_feature(args.target, args.root)
+    if not fdir:
+        print("validate_tasks: could not locate a tasks.md, or a feature with a spec.md. Pass a path or run from the "
+              "project root.", file=sys.stderr)
         return 2
 
-    errors, warnings = check(tasks_path)
-    e, w = check_review(os.path.dirname(os.path.abspath(tasks_path)))
+    # With Tasks skipped there is no slice to check, and the review and the approvals still hold.
+    errors, warnings = check(tasks_path) if tasks_path else ([], [])
+    e, w = check_review(fdir)
     errors += e
     warnings += w
-    if args.execute:
-        for name in unapproved(os.path.dirname(os.path.abspath(tasks_path))):
+    for name in unapproved(fdir):
+        if args.execute or name == "design.md":
+            before = "Execute starts" if args.execute else "Tasks starts"
             errors.append(
-                f"{name} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - Execute starts "
+                f"{name} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - {before} "
                 f"after the user approves; present it and stop, never write the approval yourself")
-        spec = os.path.join(os.path.dirname(os.path.abspath(tasks_path)), "spec.md")
+    if args.execute:
+        spec = os.path.join(fdir, "spec.md")
         if os.path.isfile(spec):
             from validate_spec import check as check_spec
             errors += [e for e in check_spec(spec)[0] if "never asked" in e]
         if not errors:
-            errors += red_build(tasks_path, os.path.abspath(args.root))
+            errors += red_build(tasks_path or spec, os.path.abspath(args.root))
     for w in warnings:
         print(f"  WARN  {w}")
     for e in errors:
         print(f"  ERROR {e}")
     fail = errors or (warnings and args.strict)
-    print(f"\nvalidate_tasks: {len(errors)} error(s), {len(warnings)} warning(s) in {tasks_path}")
+    print(f"\nvalidate_tasks: {len(errors)} error(s), {len(warnings)} warning(s) in {tasks_path or fdir}")
     return 1 if fail else 0
 
 

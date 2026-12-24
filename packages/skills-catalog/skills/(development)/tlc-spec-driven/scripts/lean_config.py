@@ -24,12 +24,13 @@ CRITERION_RE = re.compile(r"^\s*\d+\.\s+(.*)$")
 APPROVED_RE = re.compile(
     r"^\**\s*Approved\s*\**\s*:\s*\**\s*\d{4}-\d{2}-\d{2}\b.*\buser\s*:\s*[\"“][^\"”]*\S[^\"”]*[\"”]",
     re.IGNORECASE)
-APPROVED_FILES = ("spec.md", "tasks.md")
+APPROVED_FILES = ("spec.md", "design.md", "tasks.md")
 
 
 def unapproved(fdir):
-    """spec.md and tasks.md each owe `**Approved**: <date> - user: "<their words>"`. The approval is
-    the user's, so it carries their words; the chat that held it does not survive a compaction."""
+    """spec.md, design.md and tasks.md, each when it exists, owe `**Approved**: <date> - user: "<their
+    words>"`. The approval is the user's, so it carries their words; the chat that held it does not
+    survive a compaction."""
     missing = []
     for name in APPROVED_FILES:
         path = os.path.join(fdir, name)

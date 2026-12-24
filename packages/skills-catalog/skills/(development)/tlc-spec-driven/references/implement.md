@@ -22,7 +22,7 @@ This is where code gets written. Every slice follows the same cycle: plan → im
 
 ### Before implementing: the approvals
 
-Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Execute starts only when `spec.md`, and `tasks.md` when it exists, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
+Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Run it when Tasks was skipped too. Execute starts only when `spec.md`, and `design.md` and `tasks.md` when they exist, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once, the one in `spec.md` when there is no `tasks.md`; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
 
 ### 0. List the Slices (MANDATORY when Tasks phase was skipped)
 
@@ -196,7 +196,7 @@ During implementation, you will notice things that could be improved, refactored
 
 **The heuristic:** "Is this in my slice?" If no, don't touch it.
 
-**Blast radius (approval ≠ remote authority):** Approving a spec or tasks authorizes local implementation and local commits only. Before `git push`, force-push, deploy, production DB migration, or any other remote / externally visible / destructive operation, STOP and get an explicit go-ahead for that action - even if Execute was already approved.
+**Blast radius (approval ≠ remote authority):** Approving a spec, a design or tasks authorizes local implementation and local commits only. Before `git push`, force-push, deploy, production DB migration, or any other remote / externally visible / destructive operation, STOP and get an explicit go-ahead for that action - even if Execute was already approved.
 
 ### 9. Walk It Before You Stop (features with a screen)
 
