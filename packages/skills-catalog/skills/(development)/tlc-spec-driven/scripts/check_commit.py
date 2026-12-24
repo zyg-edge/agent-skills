@@ -22,10 +22,12 @@ On Windows write `python` for `python3`, as the PowerShell line does.
 
 The saved format is a `**Commit format**: `<regular expression>`` line outside code blocks. It is
 read from `<root>/.specs/STATE.md`, and in a linked git worktree that has none, from the same path
-in the project's main working copy.
+in the project's main working copy. Real messages stand beside it, one per line: `**Accepts**:`
+(at least one) and `**Refuses**:`. They are held to the format before the message is.
 
 What it checks with a saved format:
-  ERROR  - the format line has no value in backticks, is there twice, or is no valid pattern
+  ERROR  - a saved line has no value in backticks, the format is there twice or is no valid pattern
+  ERROR  - no `**Accepts**:` line, one the format refuses, or a `**Refuses**:` one it accepts
   ERROR  - the whole header does not match the format
   WARN   - header longer than 72 characters
 
@@ -131,7 +133,7 @@ def check(message):
     return (errors, warnings)
 
 
-FORMAT_LINE_RE = re.compile(r"^(?:[-*+]\s+)?\**\s*Commit format\s*\**\s*:\s*(.*)$", re.IGNORECASE)
+SAVED_LINE_RE = re.compile(r"^(?:[-*+]\s+)?\**\s*(Commit format|Accepts|Refuses)\s*\**\s*:\s*(.*)$", re.IGNORECASE)
 
 
 def state_files(root):
@@ -146,20 +148,22 @@ def state_files(root):
 
 
 def read_format(root):
-    """The commit format the project saved: {path, pattern, errors}, or None when no copy holds one."""
+    """The commit format the project saved: {path, pattern, example, errors}, or None when no copy holds one."""
     for path in state_files(root):
         if not os.path.isfile(path):
             continue
         with open(path, encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
-        found, in_fence = [], False
+        saved, in_fence = {"commit format": [], "accepts": [], "refuses": []}, False
         for ln in (x.strip() for x in lines):
             if ln.startswith("```"):
                 in_fence = not in_fence
-            elif not in_fence and FORMAT_LINE_RE.match(ln):
-                found.append((ln, backticked(FORMAT_LINE_RE.match(ln).group(1))))
-        if found:
-            return judge_format(path, found)
+                continue
+            m = None if in_fence else SAVED_LINE_RE.match(ln)
+            if m:
+                saved[m.group(1).lower()].append((ln, backticked(m.group(2))))
+        if saved["commit format"]:
+            return judge_format(path, saved)
     return None
 
 
@@ -169,20 +173,25 @@ def backticked(text):
     return text[first + 1:last] if first < last else ""
 
 
-def judge_format(path, found):
+def judge_format(path, saved):
     """The saved lines, judged before any message is: a wrong format would refuse good messages."""
-    fmt = {"path": path, "pattern": found[0][1], "errors": []}
-    if len(found) > 1:
-        fmt["errors"].append(f"{path}: {len(found)} `**Commit format**:` lines - keep one")
-    for ln, value in found:
-        if not value.strip():
-            fmt["errors"].append(f"{path}: this line has no value in backticks: {ln}")
-    if not fmt["errors"]:
+    formats, accepts, refuses = saved["commit format"], saved["accepts"], saved["refuses"]
+    pattern = formats[0][1]
+    errors = [f"{path}: this line has no value in backticks: {ln}"
+              for ln, value in formats + accepts + refuses if not value.strip()]
+    if len(formats) > 1:
+        errors.append(f"{path}: {len(formats)} `**Commit format**:` lines - keep one")
+    if not accepts:
+        errors.append(f"{path}: no `**Accepts**:` line beside the format - save a real commit message of this project")
+    if not errors:
         try:
-            re.compile(fmt["pattern"])
+            errors += [f"{path}: the format does not match its own example: {ln}"
+                       for ln, value in accepts if not re.fullmatch(pattern, value)]
+            errors += [f"{path}: the format matches a message it has to refuse: {ln}"
+                       for ln, value in refuses if re.fullmatch(pattern, value)]
         except re.error as e:
-            fmt["errors"].append(f"{path}: `**Commit format**: `{fmt['pattern']}`` is not a valid pattern: {e}")
-    return fmt
+            errors.append(f"{path}: this line is not a valid pattern ({e}): {formats[0][0]}")
+    return {"path": path, "pattern": pattern, "example": accepts[0][1] if accepts else "", "errors": errors}
 
 
 def check_format(message, fmt):
@@ -201,7 +210,9 @@ def check_format(message, fmt):
         return [], warnings
     return [f"header does not match the project's commit format: {header!r}\n"
             f"          format:  {fmt['pattern']}\n"
-            f"          read in: {fmt['path']}"], warnings
+            f"          example: {fmt['example']}\n"
+            f"          read in: {fmt['path']}\n"
+            f"          Is the message wrong, or the saved format? Fix the one that is (references/implement.md step 7)."], warnings
 
 
 def git(root, *args):

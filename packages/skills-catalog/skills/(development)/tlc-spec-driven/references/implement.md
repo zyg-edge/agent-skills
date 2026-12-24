@@ -163,8 +163,15 @@ Each slice gets its own commit immediately after verification. Never put two sli
 **Save the repo's format before the first commit**, once per project. Look in `AGENTS.md`, `CONTRIBUTING.md`, the commit hooks and the CI checks, then in the last commits on the main branch.
 
 - The repo uses Conventional Commits, or names no format: leave the section out. `check_commit.py` holds the message to Conventional Commits.
-- The repo uses another format: write it under `## Commits` in `.specs/STATE.md`, in the shape [memory.md](memory.md) shows. `check_commit.py` holds every header to it, and still refuses a weakened test.
+- The repo uses another format: write it under `## Commits` in `.specs/STATE.md`, in the shape [memory.md](memory.md) shows. `check_commit.py` holds every header to it, and still refuses a weakened test. Save at least one real commit message of the project beside it, copied from the history, as an example it accepts.
 - Which copy of `.specs/STATE.md`, for a first save: run `git check-ignore -q .specs/STATE.md`. Exit 0 means git ignores it, so save in the project's main working copy, where every worktree reads it. Exit 1 means the repo shares it, so save in this working copy and let git carry it.
+
+**Learn from a refused message.** When `check_commit.py`, a hook of the project or its CI refuses a message, first find out which is wrong, the message or the saved format:
+
+1. **Look for evidence:** the project's docs, its commit history, or its own check. Without evidence, ask the user; never change the format only to let your message through.
+2. **The message is wrong:** rewrite it, and leave the format alone.
+3. **The saved format is wrong:** correct it, and save the message beside it so the mistake does not come back: under `**Accepts**:` when the project takes it, under `**Refuses**:` when the project refuses it. Then run `check_commit.py` again; it holds the format to every saved example.
+4. **Write to the file the check read.** A refusal names it. After a refusal by the project's own check, it is this working copy's `.specs/STATE.md` when that one holds a format, otherwise the main working copy's. When no copy holds a format yet, it is a first save.
 
 **Rules:**
 

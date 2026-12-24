@@ -51,13 +51,16 @@ Only for a repo whose format is not Conventional Commits. `check_commit.py` read
 ## Commits
 
 **Commit format**: `[A-Z][A-Z0-9]*-\d+: .+`
+**Accepts**: `ABC-12: Add a login page`
+**Refuses**: `Add a login page`
 **Source**: `AGENTS.md`
 ```
 
 - **Commit format** is a Python regular expression that the whole header has to match, not only a part of it.
+- **Accepts** is a real commit message of the project, and there is at least one. **Refuses** is a message the project does not take. Repeat a line for each example. The check fails when the format and an example disagree.
 - **Source** is where the repo says so: a file, a hook, a CI check or the commit history.
 
-**Where it lives.** `check_commit.py` reads this working copy first. In a linked git worktree whose `STATE.md` has no format, it then reads the project's main working copy. So a repo that ignores `.specs/` saves it once, in the main working copy.
+**Where it lives.** `check_commit.py` reads this working copy first. In a linked git worktree whose `STATE.md` has no format, it then reads the project's main working copy. So a repo that ignores `.specs/` saves it once, in the main working copy. A later change goes to the file the check read.
 
 ---
 
@@ -107,6 +110,7 @@ If the file does not yet exist, create it with both section headers and empty bo
 | Design phase, Step 1 (Load Context) | `## Decisions` | **Read** - conform to active decisions or supersede |
 | Design phase, Tech Decisions step | `## Decisions` | **Append** - only for project-level decisions |
 | Before the first commit, when the repo has its own format | `## Commits` | **Write** - this section only |
+| The saved format turned out wrong | `## Commits` | **Replace** - in the file the check read, with the message as an example |
 | Pause work / end of session | `## Handoff` | **Replace** - overwrite Handoff section only |
 | Resume work / start of session | `## Handoff` | **Read** - load snapshot, then reconcile with git before acting |
 | Resume work / start of session | `## Decisions` | **Read** - re-confirm active constraints before designing |

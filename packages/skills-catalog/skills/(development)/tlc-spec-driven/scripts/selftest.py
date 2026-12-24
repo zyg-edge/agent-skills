@@ -723,6 +723,29 @@ def run_commit_format():
             save(main, text)
             judge(f"COMMIT-05 {desc}", "ABC-123: Add x", 1, *frags, absent=(conventional,))
 
+        good = "**Accepts**: `ABC-12: Add a login page`"
+        save(main, state_of().replace(good, good + "\n**Accepts**: `ABC-7: second`\n**Refuses**: `Add a login`"))
+        judge("COMMIT-07 a refusal shows a saved example and asks which side is wrong", "Add x", 1,
+              "ABC-12: Add a login page", "Is the message wrong, or the saved format?", main_state)
+        judge("COMMIT-07 a message that fits passes with several examples saved", "ABC-123: Add x", 0, "check_commit: OK")
+        save(main, state_of(accepts="ABC-1: Preço → key"))
+        judge("COMMIT-07 an example prints on a Windows console", "Add x", 1, "ABC-1: Preço → key", env={"PYTHONIOENCODING": "cp1252"})
+        unjudged = "header does not match"
+        for desc, text, frags in [
+            ("an accepted example the format refuses fails", state_of(accepts="Add x"), ("**Accepts**: `Add x`", "does not match")),
+            ("a second accepted example the format refuses fails", state_of().replace(good, good + "\n**Accepts**: `Add y`"),
+             ("**Accepts**: `Add y`", "does not match")),
+            ("an accepted example that matches only in part fails", state_of(accepts="see ABC-1: x"), ("**Accepts**: `see ABC-1: x`",)),
+            ("a refused example the format accepts fails", state_of().replace(good, good + "\n**Refuses**: `ABC-9: Add z`"),
+             ("**Refuses**: `ABC-9: Add z`", "matches")),
+            ("a format with no accepted example fails", state_of().replace(good + "\n", ""), ("no `**Accepts**:`",)),
+            ("an accepted example with no value fails", state_of().replace(good, "**Accepts**: ABC-1: x"), ("no value", "**Accepts**: ABC-1: x")),
+            ("a refused example with no value fails", state_of().replace(good, good + "\n**Refuses**:"), ("no value", "**Refuses**:")),
+        ]:
+            save(main, text)
+            for kind, message in (("a good", "ABC-123: Add x"), ("a bad", "Add x")):
+                judge(f"COMMIT-08 {desc}, before {kind} message is judged", message, 1, main_state, *frags, absent=(unjudged,))
+
         save(main, state_of())
         judge("COMMIT-12 a linked worktree reads the format of the main copy", "ABC-123: Add x", 0, "check_commit: OK", root=linked)
         judge("COMMIT-12 a refusal in a linked worktree names the main copy's file", "Add x", 1,
