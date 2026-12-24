@@ -22,7 +22,7 @@ This is where code gets written. Every slice follows the same cycle: plan → im
 
 ### Before implementing: the approvals
 
-Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Execute starts only when `spec.md`, and `tasks.md` when it exists, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
+Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Run it when Tasks was skipped too. A Small feature has no `spec.md`, so there is nothing for it to read: skip it. Execute starts only when `spec.md`, and `design.md` and `tasks.md` when they exist, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once, the one in `spec.md` when there is no `tasks.md`; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
 
 ### 0. List the Slices (MANDATORY when Tasks phase was skipped)
 
@@ -41,13 +41,13 @@ If there is no `tasks.md` for this feature, you MUST list the slices before writ
 - Independently verifiable (its tests prove it before moving on)
 - Independently committable (gets its own commit)
 
-If listing reveals more than three slices, STOP and create a formal `tasks.md` instead. The Tasks phase was wrongly skipped.
+If listing reveals more than three slices, STOP and create a formal `tasks.md` instead. The Tasks phase was wrongly skipped: judge the size again and tell the user.
 
 ### 1. Pick the Slice
 
 The next open slice in tasks.md, in order, or the one the user names. Slices run in the order written.
 
-### 3. State Implementation Plan
+### 2. State Implementation Plan
 
 Before writing code:
 
@@ -57,14 +57,14 @@ Approach: [brief description]
 Success: [how to verify]
 ```
 
-### 4. Write Tests (derived from spec, not from implementation)
+### 3. Write Tests (derived from spec, not from implementation)
 
 If the slice includes tests (per `.specs/STATE.md` `## Testing` for each layer it touches):
 
 1. Write the test file(s) covering the slice's acceptance criteria.
 2. Tests MUST be derived from the `spec.md` criteria of the IDs the slice closes - **not** from the implementation. Each test encodes what the spec requires; never write tests by reading the code and asserting what it currently does.
 3. Each of those criteria maps to at least one test assertion whose asserted value matches the **spec-defined expected outcome**. Where the spec does not define a precise outcome, note it as a **spec-precision gap** rather than writing a vague assertion and passing silently.
-5. **A control owes a gesture.** A test for a control performs the gesture its criterion names - clicks the button, fills and submits the form - and asserts what the screen shows afterwards. A label in the markup, or a request posting the finished form, proves the control renders, not that it works.
+4. **A control owes a gesture.** A test for a control performs the gesture its criterion names - clicks the button, fills and submits the form - and asserts what the screen shows afterwards. A label in the markup, or a request posting the finished form, proves the control renders, not that it works.
 
 **Build against the binding source.** When a criterion cites a capture, open it before the first line of that screen and compare as you build: run the app in a browser window at the capture's size and put each state next to its capture. A difference gets fixed; one the spec does not allow gets asked.
 
@@ -77,15 +77,15 @@ If the slice includes tests (per `.specs/STATE.md` `## Testing` for each layer i
 If a test is genuinely wrong (tests the wrong behavior per spec), STOP and ask the user
 before modifying it. Never silently change a test.
 
-If the slice does NOT include tests (e.g., entity-only, config-only), skip to Step 4b.
+If the slice does NOT include tests (e.g., entity-only, config-only), skip to step 4.
 
-### 4b. Implement
+### 4. Implement
 
 Write the minimum implementation needed to satisfy the slice's success criteria: pass all relevant tests (when present) and meet the defined verification/gate checks when there are no direct tests.
 
 **HARD CONSTRAINTS:**
 
-- The test-integrity rules from step 4 still hold: do NOT weaken, delete, or skip/disable tests. The tests are the spec - implementation conforms to them, not the reverse.
+- The test-integrity rules from step 3 still hold: do NOT weaken, delete, or skip/disable tests. The tests are the spec - implementation conforms to them, not the reverse.
 - Modify a test only to fix a genuinely wrong assertion, and ask the user first.
 - Minimum code to pass - save structural improvements for later
 
@@ -99,16 +99,16 @@ Follow [coding-principles.md](coding-principles.md):
 
 Run the slice's gate command. This is MANDATORY - not "if applicable."
 
-1. Run the `**Slice gate**:` line of tasks.md, plus any gate the slice adds; after the last slice, the `**Build**:` line
+1. Run the `**Slice gate**:` line of tasks.md, which runs the feature's tests, plus any gate the slice adds; after the last slice, the `**Build**:` line
 2. Non-zero exit code = STOP. Fix the failure. Re-run. Do not proceed until it passes.
 3. Confirm the test count matches expectations (no tests were silently deleted or skipped)
 
 **Tiered gates (from the header of tasks.md):**
 
-| Slice                 | Gate level | What runs                                         |
-| --------------------- | ---------- | ------------------------------------------------- |
-| Every slice           | Slice      | The tests this slice wrote or touched             |
-| The last slice        | Build      | Build + lint + all tests                          |
+| Slice                 | Gate level | What runs                                             |
+| --------------------- | ---------- | ----------------------------------------------------- |
+| Every slice           | Slice      | The feature's tests, those of earlier slices included |
+| The last slice        | Build      | Build + lint + all tests                              |
 
 The gate check is deterministic. The test runner decides if the code is correct,
 not the agent's self-assessment.
@@ -158,13 +158,26 @@ After the gate is green, close the slice record **before** creating the commit. 
 
 Each slice gets its own commit immediately after verification. Never put two slices in one commit.
 
-**Format:** the repo's commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
+**Format:** the repo's own commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
+
+**Save the repo's format before the first commit**, once per project. When `## Commits` already holds a format, in this copy or in the main one, use it and save nothing. Otherwise look in `AGENTS.md`, `CONTRIBUTING.md`, the commit hooks and the CI checks, then in the last commits on the main branch.
+
+- The repo uses Conventional Commits, or names no format: leave the section out. `check_commit.py` holds the message to Conventional Commits.
+- The repo uses another format: write it under `## Commits` in `.specs/STATE.md`, in the shape [memory.md](memory.md) shows. `check_commit.py` holds every header to it, and still refuses a weakened test. Save at least one real commit message of the project beside it, copied from the history, as an example it accepts. When no commit uses the format yet, take the example the repo's docs give, and replace it with a real one once there is one.
+- Which copy of `.specs/STATE.md`, for a first save: run `git check-ignore -q .specs/STATE.md`. Exit 0 means git ignores it, so save in the project's main working copy, where every worktree reads it. Exit 1 means the repo shares it, so save in this working copy: the first commit of the feature carries it.
+
+**Learn from a refused message.** When `check_commit.py`, a hook of the project or its CI refuses a message, first find out which is wrong, the message or the saved format:
+
+1. **Look for evidence:** the project's docs, its commit history, or its own check. Without evidence, ask the user; never change the format only to let your message through.
+2. **The message is wrong:** rewrite it, and leave the format alone.
+3. **The saved format is wrong:** correct it, and save the message beside it so the mistake does not come back: under `**Accepts**:` when the project takes it, under `**Refuses**:` when the project refuses it. Then run `check_commit.py` again; it holds the format to every saved example.
+4. **Write to the file the check read.** A refusal names it. After a refusal by the project's own check, it is this working copy's `.specs/STATE.md` when that one holds a format, otherwise the main working copy's. When no copy holds a format yet, it is a first save.
 
 **Rules:**
 
 - One slice = one commit
 - Description references what was DONE, not what was planned
-- Include only files the slice touches - plus the `tasks.md` mark for this slice when the repo tracks `.specs/`
+- Include only files the slice touches - plus the `tasks.md` mark for this slice, and a `## Commits` section just saved or corrected, when the repo tracks `.specs/`
 - Never sneak in "while I'm here" changes
 - The slice's tests go in the same commit
 
@@ -189,6 +202,7 @@ This is a plain git hook, not tied to any editor or assistant. Skip it if the pr
 
 During implementation, you will notice things that could be improved, refactored, or added. **Do not act on them.** Instead:
 
+- If the slice takes more work than planned: judge the size again (SKILL.md, Auto-Sizing) and tell the user when it changes, with the stops that adds
 - If it's a bug: surface it to the user (or capture it for a later slice)
 - If it's an improvement: add it to the feature's `context.md` under "Deferred Ideas" (or surface it to the user if there is no `context.md`)
 - If it's related to the current slice: only include it if a criterion the slice closes asks for it
@@ -196,7 +210,7 @@ During implementation, you will notice things that could be improved, refactored
 
 **The heuristic:** "Is this in my slice?" If no, don't touch it.
 
-**Blast radius (approval ≠ remote authority):** Approving a spec or tasks authorizes local implementation and local commits only. Before `git push`, force-push, deploy, production DB migration, or any other remote / externally visible / destructive operation, STOP and get an explicit go-ahead for that action - even if Execute was already approved.
+**Blast radius (approval ≠ remote authority):** Approving a spec, a design or tasks authorizes local implementation and local commits only. Before `git push`, force-push, deploy, production DB migration, or any other remote / externally visible / destructive operation, STOP and get an explicit go-ahead for that action - even if Execute was already approved.
 
 ### 9. Walk It Before You Stop (features with a screen)
 

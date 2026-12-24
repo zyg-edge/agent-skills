@@ -20,7 +20,7 @@
 
 ### 1. Read the design
 
-Read `.specs/features/[feature]/design.md` and its `review.md` before writing the slices. Every review finding is resolved first ([review.md](review.md)).
+Read `.specs/features/[feature]/design.md` and its `review.md` before writing the slices. Every review finding is resolved and the user has approved the design first ([review.md](review.md)).
 
 ### 2. How this repo tests - once per repo
 
@@ -50,7 +50,7 @@ Each requirement is proven by a test whose name starts with its ID: `BILL-02 sus
 
 - **A `Run` line runs the feature's tests and prints each test's name.** Many runners print only a summary for passing tests when the output is not a terminal; give the line a reporter that lists them (verbose, spec, or junit written to stdout - for example `bun test --reporter=junit --reporter-outfile=/dev/stdout <files>`). Discover the flag from the repo's runner, then run the line once to see the names.
 - **Runs go one at a time.** `check_proofs.py` never runs two `Run` lines side by side, so tests that share a database or a port stay safe.
-- **`**Slice gate**:`** runs the tests a slice writes or touches; a slice that needs more (a regression file it changes) says so on its own line.
+- **`**Slice gate**:`** is the command that runs the feature's tests after each slice; a slice that needs more (a regression file it changes) says so on its own line.
 - **`**Build**:`** names the repo's build, type check and lint commands and its whole test command (the one CI runs, every existing test included), `;`-separated - a feature's own tests never show that it broke a test it did not touch. `**Build**: none - <why>` only when there are none.
 - **What a test does not prove goes in an optional `## Checks`.** A state a capture draws is proven by its picture, a state no capture draws by a visit, a check no test can make by a command run alone. Each check names the requirement ID it covers:
 
@@ -69,11 +69,11 @@ A slice is done when the tests named after its IDs pass, the slice gate passes a
 
 ### 5. Validate before presenting (MANDATORY)
 
-Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It checks that the plan was read cold with no finding open, that each slice names IDs the spec defines, that every requirement is closed by a slice, the `Slice gate`, `Run` and `Build` lines, and a proof on each optional check. A non-zero exit means fix before presenting.
+Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It checks that the plan was read cold with no finding open and that the user approved the design, that each slice names IDs the spec defines, that every requirement is closed by a slice, the `Slice gate`, `Run` and `Build` lines, and a proof on each optional check. A non-zero exit means fix before presenting.
 
 ### 6. Present and stop
 
-Present the slices for approval and stop: this is the second stop for a human, after the spec. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
+Judge the size again (SKILL.md, Auto-Sizing): the slices show the real amount of work. Then present them for approval, say the size if it changed, and stop: this is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
 
 ---
 

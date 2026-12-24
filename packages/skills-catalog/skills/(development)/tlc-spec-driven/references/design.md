@@ -45,7 +45,14 @@ Every flagged concern MUST include a mitigation - how the design (or a follow-up
 
 ### 2. Define Architecture
 
-**Large/Complex only - approach exploration:** Before committing to a single architecture, present 2-3 viable approaches with trade-offs and a recommendation. Lead with the recommendation to avoid analysis paralysis. All approaches must deliver the same scoped thing (no alternative scopes). Confirm the chosen approach with the user before detailing components. Medium features: skip - design inline.
+**Large/Complex only - walk the user through the approaches.** When more than one approach is viable, the user picks it, before you detail any component:
+
+1. Say how many approaches there are and which one you recommend. All of them deliver the same scoped thing (no alternative scopes).
+2. Show them one at a time, one per message, the recommended one first: what it is, why you propose it, its pluses and its minuses, in plain words. End with a question, talk it over, and show the next one only when the user is ready.
+3. After the last one, compare them in a short table, repeat your recommendation if it still holds, and ask the user to decide. Then stop.
+4. Write each approach under `## Approaches Considered` and the choice on its `**Chosen**:` line, in the user's words. The user may also pick a mix, or something new from the talk.
+
+An approach the talk adds behavior to changes the spec: write the criterion, and ask for the spec's approval again. With one viable approach, say so and why, and go on. Medium features: skip - design inline.
 
 Overview of how components interact, drawn in mermaid: a `sequenceDiagram` for a request and its answer, a `flowchart` when it branches or hands off to a queue or job.
 
@@ -73,13 +80,17 @@ If the feature involves data, define models before implementation.
 
 When the design is complete and before Tasks, one fresh sub-agent that never saw the chat reads spec.md and design.md and reports what contradicts the code, what nobody decided and the failures nothing handles. One round; you resolve each finding as fixed, contested with a file, or escalated to the user. Follow [review.md](review.md). `validate_tasks.py` refuses the tasks while design.md has no `**Reviewed**:` line or review.md has an open finding.
 
+### 7. Present and stop
+
+When every finding is resolved - at once when a capture binds and nothing was read cold - judge the size again (SKILL.md, Auto-Sizing), then present the design and stop: this is a stop for a human, after the spec and before Tasks. Lead with what will change and how it works, in plain words, then what the review changed, then the size if it changed. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written. `validate_tasks.py` refuses the tasks, and the build, without it.
+
 ## Template: `.specs/features/[feature]/design.md`
 
 ````markdown
 # [Feature] Design
 
 **Spec**: `.specs/features/[feature]/spec.md`
-**Status**: Draft | Approved
+**Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
 **Reviewed**: [dispatched, then review.md - or not run - <what failed>; omit when a capture binds]
 
 ---
@@ -95,6 +106,18 @@ graph TD
     C --> D[Data Store]
     B --> E[Component B]
 ```
+
+---
+
+## Approaches Considered
+
+[Only when more than one was viable]
+
+| Approach | Why proposed | Pluses | Minuses |
+| -------- | ------------ | ------ | ------- |
+| [Name]   | [Why]        | [...]  | [...]   |
+
+**Chosen**: [approach] - user: "[their words]"
 
 ---
 
@@ -212,4 +235,4 @@ One row per spec `## Must never` row: the mechanism that prevents it - a guard i
 - **Keep it visual** - Diagrams save 1000 words
 - **Small components** - If component does 3+ things, split it
 - **Flag concerns inline** - Risks found during research go in Risks & Concerns with a mitigation
-- **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved before the slices are written
+- **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved, then the user approves the design, before the slices are written

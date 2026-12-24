@@ -128,7 +128,7 @@ things sit; layout is the builder's call, held to the design system.
 
 ### 5. Requirement Closure Gate (before confirm)
 
-Before presenting the spec for confirmation, run the three checks below. The spec is not presentable for confirmation until every item is resolved or assumption-logged - this is the guarantee that no requirement leaves the spec silently unclear.
+Before presenting the spec for confirmation, run the four checks below. The spec is not presentable for confirmation until every item is resolved or assumption-logged - this is the guarantee that no requirement leaves the spec silently unclear.
 
 **Scope-tiered:** Large/Complex = full gate; Medium = resolve obvious ambiguities, log the rest as assumptions; Small = skip entirely (consistent with skipping the sweep).
 
@@ -144,9 +144,11 @@ Before presenting the spec for confirmation, run the three checks below. The spe
 
 Fix inline. This gate is bounded to THIS feature's stated dimensions and actual behavior - never to "anything imaginable." The Out of Scope table and anti-scope-creep rules remain the counterweights: the gate clarifies existing requirements, it never invents new ones.
 
-**Deterministic backing (run before you present the spec).** `python3 <skill-dir>/scripts/validate_spec.py <spec-path-or-feature>` checks the structure: required sections, EARS-shaped ACs, filled assumptions, well-formed requirement IDs, and with captures, that each is binding or quoted as inspiration, cited by a criterion, shown in the spec, and that every departure is confirmed under an active `AD-NNN`. A non-zero exit means fix before confirming. The judgment calls stay yours.
+**Deterministic backing (run before you present the spec).** `python3 <skill-dir>/scripts/validate_spec.py <spec-path-or-feature>` checks the structure: the size, required sections, EARS-shaped ACs, filled assumptions, well-formed requirement IDs, and with captures, that each is binding or quoted as inspiration, cited by a criterion, shown in the spec, and that every departure is confirmed under an active `AD-NNN`. A non-zero exit means fix before confirming. The judgment calls stay yours.
 
-**Then present the spec and stop.** Approval of the spec is a stop for a human: lead with the questions that block, then the defaults you picked for the user to correct.
+**Judge the size again.** The spec now shows what the feature takes. Compare it with the size you started from (SKILL.md, Auto-Sizing) and write the result on the `**Size**:` line.
+
+**Then present the spec and stop.** Approval of the spec is a stop for a human: lead with the questions that block, then the defaults you picked for the user to correct. Say the size, why, and the stops it brings ("Large: you also approve the design and the tasks"). The user can change it.
 
 Each answer goes into the spec in the turn it arrives, twice: the user's words, verbatim, under `## Answers`, and what they change - a criterion, an `Out of Scope` row, or an `AD-NNN` for a departure. An answered question is not written again as an Assumptions row: the quote and its criteria are the record. Only a delegation ("you decide") becomes a row, holding the default you chose. Each clause of a reply - a rule, a code, a refusal, a value - is carried by a criterion named on its `## Answers` line; a clause no criterion carries is a gap, never a summary. The Verifier reads the quotes, not your reading of them. A compaction keeps the file, not the chat. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"` under the title. An approval the user did not give is never written; `validate_tasks.py --execute` refuses to start without it.
 
@@ -158,6 +160,7 @@ Each answer goes into the spec in the turn it arrives, twice: the user's words, 
 # [Feature Name] Specification
 
 **Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
+**Size**: [Small / Medium / Large / Complex] - [why]
 
 ## Problem Statement
 
@@ -289,5 +292,5 @@ Only when a source binds. Every way the product departs from what it draws, each
 - **Each criterion starts with its ID** - tasks, test names and proofs use it; there is no separate traceability table
 - **Edge cases matter** - What breaks? What's empty? What's huge? Each one is a criterion
 - **Out of Scope prevents creep** - If it's not here, it doesn't get built
-- **Closure gate before confirm** - Three checks: unambiguity + precision, open-questions/assumptions closure, declined gray areas logged; scope-tiered; bounded to stated dimensions; never invents requirements
+- **Closure gate before confirm** - Four checks: unambiguity + precision, open-questions/assumptions closure, declined gray areas logged, the request read again sentence by sentence; scope-tiered; bounded to stated dimensions; never invents requirements
 - **Confirm after the gate passes** - Present the spec for user confirmation only after the closure gate passes and `validate_spec.py` exits clean; the user approves the spec before Design or Tasks

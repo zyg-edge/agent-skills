@@ -2,7 +2,7 @@
 """
 selftest.py - mutation testing against this skill's own gates, plus a smoke run of its tooling.
 
-The gates in validate_plan.py, validate_checks.py and validate_verification.py are only
+The gates in validate_spec.py, validate_tasks.py and validate_verification.py are only
 worth their invocation if they FAIL when the artifact is wrong. A validator that exits 0
 on everything is decoration, and nothing about running it would reveal that. So the same
 discipline the skill demands of a feature applies to the skill: mutate the artifact, run
@@ -21,14 +21,18 @@ Usage:
 Exit codes: 0 all mutants killed and the baseline is clean, 1 otherwise.
 """
 
+import contextlib
 import json
 import importlib.util
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -38,6 +42,26 @@ FEATURE = "billing"
 def shipped(script):
     """The plan and implement skills ship part of these scripts; a case for one they lack is skipped."""
     return os.path.isfile(os.path.join(HERE, script if script.endswith(".py") else script + ".py"))
+
+
+def report_skipped(cases):
+    """One line per script this skill does not ship, with the number of its cases that did not run."""
+    counts = {}
+    for case in cases:
+        script = case[0] if case[0].endswith(".py") else case[0] + ".py"
+        if not shipped(script):
+            counts[script] = counts.get(script, 0) + 1
+    for script, n in sorted(counts.items()):
+        print(f"  skipped {script}: {n} case(s) - this skill does not ship it")
+
+
+def bytecode():
+    """{file: time written} of the skill's __pycache__, to tell what this run left from what stood before it."""
+    folder = os.path.join(HERE, "__pycache__")
+    if not os.path.isdir(folder):
+        return {}
+    return {name: os.path.getmtime(os.path.join(folder, name)) for name in os.listdir(folder)}
+
 
 # (validator, artifact, description, mutation, expected exit, expected message fragment)
 CASES = [
@@ -528,6 +552,386 @@ Proof: run unit | ✓ billing > suspends on a failed charge
 """
 
 
+APPROVAL = '**Approved**: 2026-10-25 - user: "Aprovado, pode seguir."\n'
+REVIEW = ("# Billing Plan Review\n\n**Reviewer**: independent sub-agent (author != reviewer)\n\n## Findings\n\n"
+          "| ID | Severity | Finding | Evidence | Resolution |\n| --- | --- | --- | --- | --- |\n"
+          "| R1 | Major | no retry on a failed charge | src/billing.ts:42 | {resolution} |\n")
+
+
+def run_design_stop():
+    """The user approves design.md before Tasks, and no path to the build goes around that stop."""
+    ok = True
+    no_design = "design.md has no `**Approved**"
+    fixed = "fixed - design.md Components"
+    if shipped("validate_tasks"):
+        # (description, design approval or None for no design.md, resolution of R1, with tasks.md, argv, exit, message)
+        for desc, mark, resolution, tasks, argv, want_code, want_frag in [
+            ("STOP-01 a design with no approval fails", "", fixed, True, [], 1, no_design),
+            ("STOP-01 a design with no approval fails with --execute", "", fixed, True, ["--execute"], 1, no_design),
+            ("STOP-01 a design with no approval fails with no tasks.md", "", fixed, False, [], 1, no_design),
+            ("STOP-01 a design with no approval fails with --execute and no tasks.md", "", fixed, False, ["--execute"],
+             1, no_design),
+            ("STOP-02 an approved design passes", APPROVAL, fixed, True, [], 0, "0 error"),
+            ("STOP-02 an approved design passes with --execute", APPROVAL, fixed, True, ["--execute"], 0, "0 error"),
+            ("STOP-02 an approved design passes with --execute and no tasks.md", APPROVAL, fixed, False, ["--execute"],
+             0, "0 error"),
+            ("STOP-03 a design approval with no date fails", '**Approved**: user: "ok"\n', fixed, True, [], 1, no_design),
+            ("STOP-03 a design approval with no user's words fails", "**Approved**: 2026-10-25 - agent, it is complete\n",
+             fixed, True, [], 1, no_design),
+            ("STOP-05 no design.md asks for no design approval", None, fixed, True, ["--execute"], 0, "0 error"),
+            ("STOP-05 no design.md and no tasks.md asks for no design approval", None, fixed, False, ["--execute"],
+             0, "0 error"),
+            ("STOP-09 an approved design with a finding open fails", APPROVAL, "", True, [], 1, "R1 is open"),
+            ("STOP-09 an approved design with a finding open fails with no tasks.md", APPROVAL, "", False, ["--execute"],
+             1, "R1 is open"),
+        ]:
+            root = tempfile.mkdtemp(prefix="design-stop-")
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            os.makedirs(fdir)
+            write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 0`\n")
+            if mark is not None:
+                write_artifact(os.path.join(fdir, "design.md"),
+                               "# Billing Design\n\n" + mark + "**Reviewed**: review.md\n\n## Components\n")
+                write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", resolution))
+            if tasks:
+                write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL))
+            code, out = run_script("validate_tasks.py", FEATURE, "--root", root, *argv)
+            shutil.rmtree(root, ignore_errors=True)
+            if code == want_code and want_frag in out and out.count(no_design) <= 1:
+                print(f"  ok      validate_tasks.py: {desc}")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
+                      f"got exit={code}: {out.strip()[:300]}")
+
+        # A review that says it did not run, or that a capture made unneeded, still holds what review.md left open.
+        not_run = "**Reviewed**: not run - the sub-agent failed twice\n"
+        capture = "\n## Sources\n\n- ![card](captures/card.png) - binding - the card form\n"
+        for desc, mark, sources, resolution, want_code, want_frag in [
+            ("a finding open fails when the review reads not run", not_run, "", "", 1, "R1 is open"),
+            ("a finding open fails when a capture binds", "**Reviewed**: review.md\n", capture, "", 1, "R1 is open"),
+            ("a finding fixed passes when the review reads not run", not_run, "", fixed, 0, "did not run"),
+            ("a finding fixed passes when a capture binds", "", capture, fixed, 0, "0 error"),
+        ]:
+            for argv in ([], ["--execute"]):
+                root = tempfile.mkdtemp(prefix="design-stop-")
+                fdir = os.path.join(root, ".specs", "features", FEATURE)
+                os.makedirs(fdir)
+                write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + sources)
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + APPROVAL + mark)
+                write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", resolution))
+                write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL))
+                code, out = run_script("validate_tasks.py", FEATURE, "--root", root, *argv)
+                shutil.rmtree(root, ignore_errors=True)
+                name = " ".join(["STOP-09", desc, *argv])
+                if code == want_code and want_frag in out:
+                    print(f"  ok      validate_tasks.py: {name}")
+                else:
+                    ok = False
+                    print(f"  BROKEN  validate_tasks.py: {name} - expected exit={want_code}, got {code}: {out.strip()[:300]}")
+
+        # A folder of the project named like the feature does not hide the feature's tasks.md.
+        root = tempfile.mkdtemp(prefix="same-name-")
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        os.makedirs(os.path.join(root, FEATURE))
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL)
+        write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL).replace("`exit 0`", "`exit 3`")
+                       .replace(" - BILL-02\n", "\n"))
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root, cwd=root)
+        write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL).replace("`exit 0`", "`exit 3`"))
+        red, red_out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute", cwd=root)
+        shutil.rmtree(root, ignore_errors=True)
+        if code == 1 and "S1: names no requirement ID" in out and red == 1 and "`exit 3` exit 3" in red_out:
+            print("  ok      validate_tasks.py: STOP-02 a project folder named like the feature does not hide its tasks.md")
+        else:
+            ok = False
+            print(f"  BROKEN  validate_tasks.py: STOP-02 a project folder named like the feature - got {code}, {red}: {out.strip()[:300]}")
+
+        # With no tasks.md the spec names the build commands: a missing line would read as a green build.
+        for desc, doc, text, want_code, want_frag in [
+            ("a spec with no Build line fails", "spec.md", "", 1, "spec.md has no `**Build**:` line"),
+            ("a Build line inside a code block does not count", "spec.md", "```\n**Build**: `exit 0`\n```\n", 1,
+             "spec.md has no `**Build**:` line"),
+            ("a Build line that reads none with a reason passes", "spec.md", "**Build**: none - no commands yet\n", 0, "0 error"),
+            ("a design with no spec.md fails", "design.md", "**Reviewed**: not run - no sub-agent\n", 1, "spec.md has no `**Build**:` line"),
+        ]:
+            root = tempfile.mkdtemp(prefix="no-build-")
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            os.makedirs(fdir)
+            write_artifact(os.path.join(fdir, doc), "# Billing\n\n" + APPROVAL + text)
+            early, _ = run_script("validate_tasks.py", FEATURE, "--root", root)
+            code, out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute")
+            shutil.rmtree(root, ignore_errors=True)
+            if early == 0 and code == want_code and want_frag in out and "Traceback" not in out:
+                print(f"  ok      validate_tasks.py: with no tasks.md, {desc} with --execute")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_tasks.py: with no tasks.md, {desc} - got {early}, {code}: {out.strip()[-300:]}")
+
+        # With no tasks.md the spec's own Build line is the one that has to be green.
+        root = tempfile.mkdtemp(prefix="design-stop-")
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 3`\n")
+        red, red_out = run_script("validate_tasks.py", "--root", root, "--execute")
+        empty, _ = run_script("validate_tasks.py", "nothing-here", "--root", root)
+        shutil.rmtree(root, ignore_errors=True)
+        if red == 1 and "`exit 3` exit 3" in red_out and empty == 2:
+            print("  ok      validate_tasks.py: with no tasks.md, a red Build line in spec.md fails and no feature exits 2")
+        else:
+            ok = False
+            print(f"  BROKEN  validate_tasks.py: with no tasks.md - red exit={red}, empty exit={empty}: {red_out.strip()[:300]}")
+
+    if shipped("validate_verification"):
+        for desc, mark, want_code in [("STOP-04 a feature whose design has no approval fails", "", 1),
+                                      ("STOP-04 a feature whose design is approved passes", APPROVAL, 0)]:
+            root = scaffold()
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + mark)
+            for old, new in (("checks.md", "tasks.md"), ("plan.md", "spec.md")):
+                title, rest = read_artifact(os.path.join(fdir, old)).split("\n", 1)
+                os.remove(os.path.join(fdir, old))
+                write_artifact(os.path.join(fdir, new), f"{title}\n\n{APPROVAL}{rest}")
+            code, out = run("validate_verification", root)
+            shutil.rmtree(root, ignore_errors=True)
+            if code == want_code and (no_design in out) == (want_code == 1) \
+                    and ("the spec, the design and the tasks" in out) == (want_code == 1):
+                print(f"  ok      validate_verification.py: {desc}")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_verification.py: {desc} - exit {code}: {out.strip()[:300]}")
+    return ok
+
+
+TICKET = r"[A-Z][A-Z0-9]*-\d+: .+"
+COMMITS_STATE = """# STATE
+
+## Commits
+
+**Commit format**: `{pattern}`
+**Accepts**: `{accepts}`
+**Source**: `AGENTS.md`
+
+## Handoff
+"""
+
+
+def state_of(pattern=TICKET, accepts="ABC-12: Add a login page"):
+    return COMMITS_STATE.replace("{pattern}", pattern).replace("{accepts}", accepts)
+
+
+def run_commit_format():
+    """check_commit.py judges a header by the format the project saved, and by nothing else it did not save."""
+    if not shipped("check_commit"):
+        return True
+    ok = True
+    base = tempfile.mkdtemp(prefix="commit-format-")
+    main, linked = os.path.join(base, "main"), os.path.join(base, "linked")
+
+    def sh(*a, cwd=main):
+        subprocess.run(["git", "-c", "user.email=s@t", "-c", "user.name=s", *a], cwd=cwd, capture_output=True, check=True)
+
+    def save(root, text):
+        path = os.path.join(root, ".specs", "STATE.md")
+        if text is None:
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write_artifact(path, text)
+
+    def judge(desc, message, want_code, *frags, root=main, absent=(), as_file=False, env=None):
+        nonlocal ok
+        argv = ["--message", message]
+        if as_file:
+            msgfile = os.path.join(base, "COMMIT_EDITMSG")
+            write_artifact(msgfile, message)
+            argv = [msgfile]
+        code, out = run_script("check_commit.py", *argv, "--root", root, env=env)
+        if code == want_code and all(f in out for f in frags) and not any(f in out for f in absent):
+            print(f"  ok      check_commit.py: {desc}")
+        else:
+            ok = False
+            print(f"  BROKEN  check_commit.py: {desc} - expected exit={want_code} and {frags}, got exit={code}: "
+                  f"{out.strip()[:400]}")
+
+    try:
+        test = os.path.join(main, "test", "billing.test.ts")
+        body = 'test("BILL-01 suspends", () => {\n  expect(1).toBe(1)\n  expect(2).toBe(2)\n})\n'
+        os.makedirs(os.path.dirname(test))
+        os.makedirs(os.path.join(main, "packages", "api"))
+        write_artifact(test, body)
+        write_artifact(os.path.join(main, ".gitignore"), ".specs/\n")
+        write_artifact(os.path.join(main, "packages", "api", "a.ts"), "1\n")
+        sh("init", "-q")
+        sh("add", "-A")
+        sh("commit", "-qm", "init")
+        sh("worktree", "add", "-q", "--detach", linked)
+        conventional = "header does not match 'type(scope): description'"
+        site = "https://www.conventionalcommits.org"
+        main_state = os.path.join("main", ".specs", "STATE.md")  # git may spell the temp folder before it another way
+
+        judge("COMMIT-01 with no STATE.md a ticket header fails as before", "ABC-123: Add x", 1, conventional, site)
+        save(main, "# STATE\n\n## Decisions\n\n```markdown\n" + state_of() + "```\n")
+        judge("COMMIT-01 with no saved format a ticket header fails as before", "ABC-123: Add x", 1, conventional, site)
+        judge("COMMIT-01 with no saved format a conventional header passes", "feat: add x", 0, "check_commit: OK")
+        judge("COMMIT-01 with no saved format a breaking marker still owes its footer", "feat!: add x", 1, "BREAKING CHANGE")
+
+        save(main, state_of())
+        judge("COMMIT-02 a header in the saved format passes", "ABC-123: Add x", 0, "check_commit: OK")
+        judge("COMMIT-02 a header with a body passes", "ABC-123: Add x.\n\nWhy it matters.\n", 0, "check_commit: OK")
+        judge("COMMIT-02 a message file with git's comments passes", "\n# a note\nABC-123: Add x\n# Please enter\n", 0,
+              "check_commit: OK", as_file=True)
+        judge("COMMIT-03 a header outside the saved format fails and names the file", "Add x", 1, TICKET,
+              main_state, absent=(site,))
+        judge("COMMIT-03 a conventional header fails when the format is another", "feat: add x", 1, TICKET)
+        judge("COMMIT-03 a header that matches only in part fails", "see ABC-123: Add x", 1, TICKET)
+        judge("COMMIT-03 a refused header prints on a Windows console", "Add \u2192 x", 1, TICKET, env={"PYTHONIOENCODING": "cp1252"})
+        judge("COMMIT-03 a message of comments only fails", "# nothing\n", 1, "empty commit message")
+        write_artifact(os.path.join(main, ".specs", "STATE.md"), state_of().replace("\n", "\r\n").encode("utf-8"))
+        judge("COMMIT-02 a STATE.md with CRLF is read the same", "ABC-123: Add x", 0, "check_commit: OK")
+        save(main, state_of(r"#\d+: .+", "#12: Add y"))
+        judge("COMMIT-02 a header that starts with # passes when the format says so", "#123: Add x", 0, "check_commit: OK")
+
+        save(main, state_of())
+        for desc, edit, frag in [
+            ("a skip marker", lambda: write_artifact(test, body.replace("test(", "test.skip(")), "skip or only"),
+            ("a lost assertion", lambda: write_artifact(test, body.replace("  expect(2).toBe(2)\n", "")), "lose 1 assertion"),
+            ("a deleted test", lambda: os.remove(test), "deletes it"),
+        ]:
+            edit()
+            judge(f"COMMIT-04 with a format set, {desc} still fails", "ABC-123: Add x", 1, frag)
+            sh("checkout", "-q", "--", ".")
+
+        for desc, text, frags in [
+            ("a format that is no valid pattern fails", state_of("[A-Z"), ("Commit format", "[A-Z", "STATE.md")),
+            ("a format line with no value fails", state_of("").replace("``", ""), ("Commit format", "no value")),
+            ("a format line with no backticks fails", state_of().replace(f"`{TICKET}`", TICKET), ("Commit format", "no value")),
+            ("a pattern too large to compile fails", state_of("a{99999999999999999999}"), ("Commit format", "a{9999", "not a valid pattern")),
+            ("a broken pattern with no example names both", state_of("[A-Z").replace(
+                "**Accepts**: `ABC-12: Add a login page`\n", ""), ("not a valid pattern", "no `**Accepts**:`")),
+            ("two format lines fail", state_of() + "\n**Commit format**: `x`\n", ("Commit format", "2 ")),
+        ]:
+            save(main, text)
+            judge(f"COMMIT-05 {desc}", "ABC-123: Add x", 1, *frags, absent=(conventional,))
+
+        good = "**Accepts**: `ABC-12: Add a login page`"
+        save(main, state_of().replace(good, good + "\n**Accepts**: `ABC-7: second`\n**Refuses**: `Add a login`"))
+        judge("COMMIT-07 a refusal shows a saved example and asks which side is wrong", "Add x", 1,
+              "ABC-12: Add a login page", "Is the message wrong, or the saved format?", main_state)
+        judge("COMMIT-07 a message that fits passes with several examples saved", "ABC-123: Add x", 0, "check_commit: OK")
+        save(main, state_of(accepts="ABC-1: Preço → key"))
+        judge("COMMIT-07 an example prints on a Windows console", "Add x", 1, "ABC-1: Preço → key", env={"PYTHONIOENCODING": "cp1252"})
+        unjudged = "header does not match"
+        for desc, text, frags in [
+            ("an accepted example the format refuses fails", state_of(accepts="Add x"), ("**Accepts**: `Add x`", "does not match")),
+            ("a second accepted example the format refuses fails", state_of().replace(good, good + "\n**Accepts**: `Add y`"),
+             ("**Accepts**: `Add y`", "does not match")),
+            ("an accepted example that matches only in part fails", state_of(accepts="see ABC-1: x"), ("**Accepts**: `see ABC-1: x`",)),
+            ("a refused example the format accepts fails", state_of().replace(good, good + "\n**Refuses**: `ABC-9: Add z`"),
+             ("**Refuses**: `ABC-9: Add z`", "matches")),
+            ("a format with no accepted example fails", state_of().replace(good + "\n", ""), ("no `**Accepts**:`",)),
+            ("an accepted example with no value fails", state_of().replace(good, "**Accepts**: ABC-1: x"), ("no value", "**Accepts**: ABC-1: x")),
+            ("a refused example with no value fails", state_of().replace(good, good + "\n**Refuses**:"), ("no value", "**Refuses**:")),
+        ]:
+            save(main, text)
+            for kind, message in (("a good", "ABC-123: Add x"), ("a bad", "Add x")):
+                judge(f"COMMIT-08 {desc}, before {kind} message is judged", message, 1, main_state, *frags, absent=(unjudged,))
+
+        save(main, state_of())
+        judge("COMMIT-12 a linked worktree reads the format of the main copy", "ABC-123: Add x", 0, "check_commit: OK", root=linked)
+        judge("COMMIT-12 a refusal in a linked worktree names the main copy's file", "Add x", 1,
+              main_state, root=linked)
+        save(linked, "# STATE\n\n## Decisions\n")
+        judge("COMMIT-12 a STATE.md with no format does not hide the main copy's", "ABC-123: Add x", 0, "OK", root=linked)
+        save(linked, state_of(r"X\d: .+", "X1: Add y"))
+        judge("COMMIT-12 the worktree's own format wins", "X2: Add x", 0, "check_commit: OK", root=linked)
+        save(linked, state_of(""))
+        judge("COMMIT-12 a broken format in the worktree does not fall through", "ABC-123: Add x", 1, "no value", root=linked)
+        save(linked, None)
+        save(main, None)
+        save(os.path.join(main, "packages", "api"), state_of())
+        judge("COMMIT-12 a project in a subfolder reads the same subfolder of the main copy", "ABC-123: Add x", 0,
+              "check_commit: OK", root=os.path.join(linked, "packages", "api"))
+        link = os.path.join(base, "link")
+        try:
+            os.symlink(linked, link, target_is_directory=True)
+        except OSError:
+            link = linked  # Windows without developer mode
+        judge("COMMIT-12 a project reached through a symlink reads it too", "ABC-123: Add x", 0, "check_commit: OK",
+              root=os.path.join(link, "packages", "api"))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    return ok
+
+
+def run_cleanups():
+    """What a script says is true: the file it names is there, and it leaves nothing in the skill folder."""
+    ok = True
+
+    def tell(script, desc, passed, detail=""):
+        nonlocal ok
+        ok = ok and passed
+        print(f"  ok      {script}: {desc}" if passed else f"  BROKEN  {script}: {desc} - {detail.strip()[:300]}")
+
+    told = io.StringIO()
+    with contextlib.redirect_stdout(told):
+        report_skipped([("not_shipped_a", 1), ("selftest", 2), ("not_shipped_b.py", 3), ("not_shipped_a", 4)])
+    tell("selftest.py", "SELF-01 the cases of a script not shipped are counted, one line per script",
+         told.getvalue().splitlines() == ["  skipped not_shipped_a.py: 2 case(s) - this skill does not ship it",
+                                          "  skipped not_shipped_b.py: 1 case(s) - this skill does not ship it"], told.getvalue())
+
+    # Each script runs from a copy of the folder, with bytecode allowed, on a feature that takes it through its imports.
+    base = tempfile.mkdtemp(prefix="cleanups-")
+    try:
+        copy, root = os.path.join(base, "scripts"), os.path.join(base, "project")
+        shutil.copytree(HERE, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 0`\n")
+        for script, argv in [("validate_spec.py", [FEATURE]), ("validate_tasks.py", [FEATURE, "--execute"]),
+                             ("check_proofs.py", [FEATURE]), ("validate_verification.py", [FEATURE]),
+                             ("check_commit.py", ["feat: x"]), ("lessons.py", ["list"])]:
+            if not shipped(script):
+                continue
+            argv = ["--root", root, *argv] if script == "lessons.py" else [*argv, "--root", root]
+            code, out = run_script(script, *argv, here=copy, env={"PYTHONDONTWRITEBYTECODE": ""})
+            left = os.path.join(copy, "__pycache__")
+            tell(script, "SELF-02 leaves no __pycache__ in the skill folder", not os.path.isdir(left) and "Traceback" not in out, out)
+            shutil.rmtree(left, ignore_errors=True)
+        write_artifact(os.path.join(fdir, "spec.md"), SPEC.format(approval="", confirmed="y", open="none", answers="- none")
+                       .replace(SIZE, "**Size**: \u2192", 1))
+        code, out = run_script("validate_spec.py", FEATURE, "--root", root, env={"PYTHONIOENCODING": "cp1252"})
+        tell("validate_spec.py", "a message with any character prints on a Windows console", code == 1 and "\u2192" in out, out)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+    if shipped("validate_verification"):
+        # The gate names the file that holds the checks: tasks.md, or spec.md when Tasks was skipped.
+        for holder in ("tasks.md", "spec.md"):
+            root = scaffold()
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            checks = read_artifact(os.path.join(fdir, "checks.md")).split("\n", 1)[1]
+            spec = read_artifact(os.path.join(fdir, "plan.md")).replace("\n", "\n\n" + APPROVAL, 1)
+            os.remove(os.path.join(fdir, "checks.md"))
+            os.remove(os.path.join(fdir, "plan.md"))
+            checks += "\n**C99** - The card is reachable\nProof: walk the card page\n"
+            if holder == "tasks.md":
+                write_artifact(os.path.join(fdir, holder), "# Billing Tasks\n\n" + APPROVAL + checks)
+                write_artifact(os.path.join(fdir, "spec.md"), spec)
+            else:
+                write_artifact(os.path.join(fdir, holder), spec + "\n" + checks)
+            proofs = os.path.join(fdir, "proofs.md")
+            write_artifact(proofs, re.sub(r"\| Build \|[^\n]*\n", "", read_artifact(proofs)))
+            code, out = run("validate_verification", root)
+            shutil.rmtree(root, ignore_errors=True)
+            tell("validate_verification.py", f"TEXT-01 names {holder} when it holds the checks",
+                 code == 1 and f"{holder} has a `walk` proof" in out and f"{holder} names `Build:` commands" in out
+                 and "checks.md" not in out, out)
+    return ok
+
+
 def run_tooling():
     """Exercise the scripts the skill ships beyond the validators.
 
@@ -752,7 +1156,7 @@ def run_tooling():
                 crit += ("\n## Must never\n\n| # | Must never | Criterion |\n| --- | --- | --- |\n"
                          "| N1 | An account stays active after a failed charge | BILL-02 |\n")
                 mech = "| N1 | the charge handler suspends in the same transaction |\n" if "passes" in desc else ""
-                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n**Reviewed**: review.md\n\n"
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + approval + "**Reviewed**: review.md\n\n"
                                "## Must never\n\n| # | Mechanism |\n"
                                "| --- | --- |\n" + mech + "\n## Risks & Concerns\n\nNone found\n")
                 write_artifact(os.path.join(fdir, "review.md"), "# Billing Plan Review\n\n**Reviewer**: independent "
@@ -761,7 +1165,7 @@ def run_tooling():
                 mark = {"no Reviewed": "", "dispatched": "**Reviewed**: dispatched\n",
                         "not run": "**Reviewed**: not run - no sub-agent in this harness\n"}
                 line = next((v for k, v in mark.items() if k in desc), "**Reviewed**: review.md\n")
-                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + line + "\n## Components\n")
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + approval + line + "\n## Components\n")
                 res = {"left open": "", "no user's": "escalated - the user decides",
                        "contested with no file": "contested - intentional",
                        "resolved": "fixed - design.md Components names the retry queue"}
@@ -784,6 +1188,10 @@ def run_tooling():
                 ok = False
                 print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
                       f"got exit={code}: {out.strip()[:300]}")
+
+    ok = run_design_stop() and ok
+    ok = run_commit_format() and ok
+    ok = run_cleanups() and ok
 
     # the lessons store has to survive a real round-trip on disk, not only its unit checks
     if not shipped("lessons"):
@@ -865,9 +1273,12 @@ def result_rows(text):
     return rows
 
 
+SIZE = "**Size**: Medium - one rule and its test"
 SPEC = """# Billing Specification
 
 {approval}
+**Size**: Medium - one rule and its test
+
 ## Problem Statement
 
 A failed charge leaves the account active.
@@ -1038,6 +1449,27 @@ def run_spec_tooling():
         ("External behavior: None with a reason passes",
          dict(approval="", confirmed="y", open="none", answers=quoted), 0, "0 error", "eb-none"),
     ]
+    plain = dict(approval="", confirmed="y", open="none", answers=quoted)
+    shape = "`**Size**: <Small|Medium|Large|Complex> - <reason>`"
+    sizes = {
+        "size-none": ("SIZE-01 a spec with no size fails and shows the line", "", 1, "no size - write " + shape),
+        "size-fenced": ("SIZE-01 a size inside a code block does not count", "```\n" + SIZE + "\n```", 1, "no size"),
+        "size-unknown": ("SIZE-02 an unknown size fails", "**Size**: Huge - many parts", 1, "write " + shape),
+        "size-bare": ("SIZE-02 a size with no reason fails", "**Size**: Large", 1, "write " + shape),
+        "size-dash": ("SIZE-02 a size with an empty reason fails", "**Size**: Large - ", 1, "write " + shape),
+        "size-template": ("SIZE-02 a size line left as the template fails",
+                          "**Size**: [Small / Medium / Large / Complex] - [why]", 1, "write " + shape),
+        "size-hole": ("SIZE-02 a reason left as a placeholder fails", "**Size**: Large - [why]", 1, "write " + shape),
+        "size-word": ("SIZE-02 a longer word is not a size with a reason", "**Size**: Large-scale", 1, "write " + shape),
+        "size-angle": ("SIZE-02 a reason left as <why> fails", "**Size**: Large - <why>", 1, "write " + shape),
+        "size-long-dash": ("SIZE-02 a size with a long dash passes", "**Size**: Large \u2014 three parts", 0, "0 error"),
+        "size-any-case": ("SIZE-02 a size in any case passes", "**size**: large - three parts", 0, "0 error"),
+    }
+    rule = '- Q1 replayed delivery: "Suspend once." - criteria BILL-01\n\n---'
+    cases.append(("TEXT-06 the template's --- line after Answers is not read as an answer", dict(plain, answers=rule), 0, "0 error"))
+    cases.append(("TEXT-06 an unquoted answer above the --- line still fails",
+                  dict(plain, answers="- Q1 replayed delivery: suspend once - criteria BILL-01\n\n---"), 1, "no quoted reply: - Q1"))
+    cases += [(desc, plain, code, msg, key) for key, (desc, _, code, msg) in sizes.items()]
     ok = True
     try:
         for desc, fields, want_code, want_msg, *drop in cases:
@@ -1052,6 +1484,7 @@ def run_spec_tooling():
                      "eb-assumed": (EB, EB.replace("| doc |", "| assumed |")),
                      "eb-empty": (EB, ""),
                      "eb-none": (EB, "\nNone - no third party is called\n")}
+            edits.update({key: (SIZE, line) for key, (_, line, _, _) in sizes.items()})
             if drop and drop[0] in edits:
                 old, new = edits[drop[0]]
                 text = text.replace(old, new, 1)
@@ -1067,6 +1500,16 @@ def run_spec_tooling():
                 ok = False
                 print(f"  BROKEN  validate_spec.py: {desc} - expected exit={want_code} and {want_msg!r}, got {code}")
                 print("          " + out.strip().replace("\n", "\n          "))
+        # A spec approved before the size was asked for does not stop its build half way.
+        write_artifact(os.path.join(fdir, "spec.md"),
+                       SPEC.format(approval=approved, confirmed="y", open="none", answers=quoted).replace(SIZE, "", 1))
+        write_artifact(os.path.join(fdir, "tasks.md"), TASKS.format(approval=approved).replace("BILL-02", "BILL-01"))
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute")
+        if code == 0:
+            print("  ok      validate_tasks.py --execute: an approved spec with no size still builds")
+        else:
+            ok = False
+            print(f"  BROKEN  validate_tasks.py --execute: an approved spec with no size - got {code}: {out.strip()[:300]}")
         write_artifact(os.path.join(fdir, "spec.md"),
                        SPEC.format(approval=approved, confirmed="n", open="none", answers=quoted))
         write_artifact(os.path.join(fdir, "tasks.md"), TASKS.format(approval=approved))
@@ -1217,7 +1660,11 @@ def run_proofs_tooling():
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     verbose = "-v" in (argv or sys.argv[1:])
+    before = bytecode()
     if not os.path.isdir(FIXTURES):
         print(f"selftest: fixtures directory missing: {FIXTURES}", file=sys.stderr)
         return 1
@@ -1330,7 +1777,13 @@ def main(argv=None):
         tooling.append(run_spec_tooling())
     if shipped("validate_verification"):
         tooling.append(run_verifier_history())
+    tooling.append(bytecode() == before)
+    print("  ok      selftest.py: SELF-02 this run leaves no __pycache__ in the skill folder" if tooling[-1] else
+          "  BROKEN  selftest.py: SELF-02 this run left bytecode in the skill folder")
     tooling_ok = all(tooling)
+
+    print("\nskipped - cases for scripts other skills ship")
+    report_skipped(CASES + MULTI_CASES + NEGATIVE_CONTROLS + TOOLING)
 
     print(f"\nselftest: {killed} killed, {survived} survived, "
           f"controls {'ok' if controls_ok else 'BROKEN'}, "

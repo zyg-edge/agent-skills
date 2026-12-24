@@ -4,7 +4,7 @@ description: Feature planning and implementation with 4 adaptive phases (Specify
 license: CC-BY-4.0
 metadata:
   author: Felipe Rodrigues - github.com/felipfr
-  version: 5.1.0
+  version: 5.2.0
 ---
 
 # Tech Lead's Club - Spec-Driven Development
@@ -28,36 +28,36 @@ Plan and implement features with precision. Thin vertical slices. Right tools. Z
 
 **Execution contract - every slice, non-negotiable (holds even if you do not open the reference files):**
 
-1. **Ask, then stop for approval.** Every gray area that is the user's - scope, product behaviour, a departure from a binding source - is asked before the spec is presented; an assumption never stands in for one. Approving the spec and approving the tasks are the two stops for a human. When nobody is there to answer, end your turn with the questions. Each approval is written as `**Approved**: <date> - user: "<their words>"` in spec.md and tasks.md; one the user did not give is never written. Every answer goes into its file in the turn it arrives, quoted verbatim under spec.md `## Answers` with the criteria that carry it - the chat does not survive a compaction. An Assumptions row with `Confirmed? n` is a question not yet asked: ask it before the approval; none survives it.
-2. **The plan is read cold before it is built.** A feature with a `design.md` and no binding capture gets one fresh sub-agent that never saw the chat. It reports what contradicts the code, what nobody decided and the failures nothing handles; you resolve each finding as fixed, contested with a file, or escalated to the user. One round ([review.md](references/review.md)).
+1. **Ask, then stop for approval.** Every gray area that is the user's - scope, product behaviour, a departure from a binding source - is asked before the spec is presented; an assumption never stands in for one. There are three stops for a human: approving the spec, the design and the tasks, each when the feature has that file. When nobody is there to answer, end your turn with the questions. Each approval is written as `**Approved**: <date> - user: "<their words>"` in spec.md, design.md and tasks.md; one the user did not give is never written. Every answer goes into its file in the turn it arrives, quoted verbatim under spec.md `## Answers` with the criteria that carry it - the chat does not survive a compaction. An Assumptions row with `Confirmed? n` is a question not yet asked: ask it before the approval; none survives it.
+2. **The plan is read cold before it is built.** A feature with a `design.md` and no binding capture gets one fresh sub-agent that never saw the chat. It reports what contradicts the code, what nobody decided and the failures nothing handles; you resolve each finding as fixed, contested with a file, or escalated to the user. Only then is the design presented for approval. One round ([review.md](references/review.md)).
 3. Tests derive from the spec's acceptance criteria and assert spec-defined outcomes - they never mirror the implementation.
 4. The build goes slice by slice: S1 is the thinnest path through every layer, each later slice widens it, and each slice names the requirements it closes. The gate must pass before a slice is done - the test runner decides, not self-assessment. One commit per slice, with `tasks.md` marked complete before it - and inside it when the repo tracks `.specs/`; where the repo ignores `.specs/`, the commit holds only the code and its tests, and never forces them in. Never two slices in one commit; never weaken, skip, or delete tests to make them pass - `check_commit.py` refuses a commit that does.
 5. **Every requirement has a test named after its ID** (`BILL-02 suspends the account on a failed charge`). tasks.md names the commands that run the feature's tests and print each test's name, one `**Run <name>**:` line each; what a test does not prove - a screen's picture, a walk - goes in an optional `## Checks`, naming the requirement it covers. After the LAST slice, `check_proofs.py` runs each `Run` line once at `HEAD`, one at a time, passes each requirement whose ID a green run prints, and runs the build; then a fresh **Verifier** (author ≠ verifier) runs **always**, never prompted - it reads the diff against the spec and the user's quoted answers, confirms each suspected Major behavior with one throwaway probe at `HEAD`, and reports only what a probe showed wrong; anything else, a weak test included, is a note. Done means every finding is closed by a commit, or by the user's decision in their words, and `validate_verification.py` exits 0.
 6. **A screen is held to its design.** A capture that comes with the request binds unless the user called it inspiration; its criterion cites the capture file. Each state a capture draws is saved as `captures/<capture>.running.png` from a browser window at the capture's size - an image resized afterwards shows another layout - and a fresh screens sub-agent retakes and judges it ([verify-screens.md](references/verify-screens.md)).
 7. **Where rules run.** Every rule that changes what a user sees - including filtering, searching, sorting and counting - runs in a layer the repo's tests reach.
-8. **Blast radius:** approving a spec or tasks authorizes local implementation and local commits only. `git push`, force-push, deploy, production DB changes, and other remote or destructive operations need an explicit go-ahead for that action.
+8. **Blast radius:** approving a spec, a design or tasks authorizes local implementation and local commits only. `git push`, force-push, deploy, production DB changes, and other remote or destructive operations need an explicit go-ahead for that action.
 
 **Deterministic gates run before human review - not from memory.** A non-zero exit means STOP and fix:
 
 | When | Command |
 | --- | --- |
-| Before presenting the spec | `validate_spec.py <feature>` - EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
-| Before presenting the tasks | `validate_tasks.py <feature>` - the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), each spec `Must never` row has a mechanism in design.md, each slice names the IDs it closes, every requirement closed by a slice, `Slice gate`, `Run` and `**Build**:` lines, a proof on each optional check |
-| Before the first slice | `validate_tasks.py <feature> --execute` - the same checks, the spec and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops |
+| Before presenting the spec | `validate_spec.py <feature>` - the size and its reason, EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
+| Before presenting the tasks | `validate_tasks.py <feature>` - the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, each slice names the IDs it closes, every requirement closed by a slice, `Slice gate`, `Run` and `**Build**:` lines, a proof on each optional check |
+| Before the first slice | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: `spec.md` then owes the `**Build**:` line. Small has no `spec.md` and skips it |
 | Before each commit | `check_commit.py --message "<msg>"` - the message, and no test deleted, skipped, suppressed or with assertions lost against `HEAD`; it also prints what follows the last slice |
 | After the last slice, and after the fix | `check_proofs.py <feature>` - one row per requirement, writes `proofs.md` |
-| Before declaring the feature done | `validate_verification.py <feature>` - proofs green at the last code commit (only `.specs/` files other than spec.md and tasks.md may change after it), clean tree, findings closed (a commit, or the user's words), pictures judged in round 1 or 2 (a row the user accepted passes), walk logged, both approvals written |
+| Before declaring the feature done | `validate_verification.py <feature>` - proofs green at the last code commit (only `.specs/` files other than spec.md and tasks.md may change after it), clean tree, findings closed (a commit, or the user's words), pictures judged in round 1 or 2 (a row the user accepted passes), walk logged, every approval written |
 | After editing a script or a template | `selftest.py` |
 
 Skip a script only when no code-execution tool is available; then perform the same checks by reading the artifact.
 
-**Before Execute:** read [implement.md](references/implement.md) completely and run `validate_tasks.py <feature> --execute`, which also requires both approvals in the user's words. The slices are built in the main window, one at a time.
+**Before Execute:** read [implement.md](references/implement.md) completely and run `validate_tasks.py <feature> --execute` (not for Small), which also requires every approval in the user's words. The slices are built in the main window, one at a time.
 
 **Write each fact once.** A criterion lives in spec.md, a user's answer under `## Answers`, a build decision in design.md, how the repo tests in STATE.md `## Testing`, the order of slices in tasks.md. Every other file names it by its ID; nothing is copied to be kept in step by hand.
 
 ## Auto-Sizing: The Core Principle
 
-**The complexity determines the depth, not a fixed pipeline.** Before starting any feature, assess its scope and apply only what's needed:
+**The complexity determines the depth, not a fixed pipeline.** Before starting any feature, assess its scope, say the size to the user, and apply only what's needed:
 
 | Scope       | What                     | Specify                                                 | Design                                          | Tasks                         | Execute                                               |
 | ----------- | ------------------------ | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
@@ -74,21 +74,29 @@ Skip a script only when no code-execution tool is available; then perform the sa
 - **Discuss is triggered within Specify** when the agent detects gray areas that need user input, or when the feature has any implicit-requirement dimension present (persistence/state, external calls, auth, payments, concurrency, state transitions)
 - **Interactive UAT is triggered within Execute** only for user-facing features with complex behavior
 
+**The user knows the size.** It decides which stops they get, so it is never picked in silence:
+
+- **Say the size when you present the spec:** the size, why, and the stops it brings. Write it as `**Size**: <size> - <reason>` in spec.md. For Small there is no spec.md: say it in chat, in one line. Change it when the user asks.
+- **Judge the size again** when the spec, the design or the tasks are finished, and when the build shows more work than planned.
+- **When it changes,** tell the user the new size, why it changed and which stops that adds or drops, and update the `**Size**:` line in the same turn.
+- **When it gets smaller,** ask the user before you drop a stop, and keep the stop until they agree.
+
 **Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the slices inline (see [implement.md](references/implement.md)). If that listing reveals more than three slices, STOP and create a formal `tasks.md` - the Tasks phase was wrongly skipped.
 
 ## .specs Structure
 
 ```
 .specs/
-├── STATE.md            # Project memory: Decisions log (AD-NNN), ## Testing (once per repo), Handoff snapshot
+├── STATE.md            # Project memory: Decisions log (AD-NNN), ## Testing (once per repo), ## Commits (the repo's own commit format), Handoff snapshot
 ├── LESSONS.md          # Self-improving lessons playbook (rendered by scripts/lessons.py - do not hand-edit)
 ├── lessons.json        # Canonical lessons state (machine-owned)
 └── features/
     └── [feature]/
-        ├── spec.md          # Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
+        ├── spec.md          # Size, Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
         ├── design.md        # Architecture & components, and the mechanism behind each Must never row (only for Large/Complex)
+        ├── review.md        # the cold reviewer's findings, each resolved
         ├── tasks.md         # Gate, Run and Build lines; one line per slice with the IDs it closes; ## Handoff
         ├── proofs.md        # written by check_proofs.py: every proof at HEAD, and each run's output
         ├── screens.md       # the screens sub-agent's inventory and verdict, per picture
@@ -106,7 +114,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 **Resume work - a new session, or after a compaction:**
 
 1. Re-read this file, then the reference for the phase the files show. A summary keeps the task, not these rules.
-2. Read `.specs/STATE.md` Decisions and the feature's files - `spec.md` and `tasks.md` (their `**Approved**:` lines, marks and `## Handoff`), `proofs.md`, `verification.md`, `screens.md` - and reconcile them against git: evidence wins over a note. Where each file puts you: [memory.md](references/memory.md).
+2. Read `.specs/STATE.md` Decisions and the feature's files - `spec.md`, `design.md` and `tasks.md` (their `**Approved**:` lines, marks and `## Handoff`), `proofs.md`, `verification.md`, `screens.md` - and reconcile them against git: evidence wins over a note. Where each file puts you: [memory.md](references/memory.md).
 3. After a compaction in the middle of a run, continue when the files and git agree; stop only on a conflict. In a new session, propose the reconciled next step before writing code.
 
 ## Context Loading Strategy

@@ -2,7 +2,7 @@
 
 **File:** `.specs/STATE.md`
 
-A single file with section-scoped parts: `## Decisions`, `## Testing` (how the repo tests, written once by the first feature that needs it - see [tasks.md](tasks.md)) and `## Handoff`. Each section has its own lifecycle; writes are always targeted - never whole-file overwrites.
+A single file with section-scoped parts: `## Decisions`, `## Testing` (how the repo tests, written once by the first feature that needs it - see [tasks.md](tasks.md)), `## Commits` (the repo's commit format, only when it is not Conventional Commits) and `## Handoff`. Each section has its own lifecycle; writes are always targeted - never whole-file overwrites.
 
 ---
 
@@ -41,9 +41,32 @@ If any one is missing, skip it: an easily-reversed choice you will just reverse;
 
 ---
 
+### `## Commits` - the repo's commit format
+
+Only for a repo whose format is not Conventional Commits. `check_commit.py` reads it; [implement.md](implement.md) step 7 says when to write it.
+
+**Format** (one value per line, each in backticks):
+
+```markdown
+## Commits
+
+**Commit format**: `[A-Z][A-Z0-9]*-\d+: .+`
+**Accepts**: `ABC-12: Add a login page`
+**Refuses**: `Add a login page`
+**Source**: `AGENTS.md`
+```
+
+- **Commit format** is a Python regular expression that the whole header has to match, not only a part of it.
+- **Accepts** is a real commit message of the project, and there is at least one; until the project has a commit in the format, an example from its docs stands in. **Refuses** is a message the project does not take. Repeat a line for each example. The check fails when the format and an example disagree.
+- **Source** is where the repo says so: a file, a hook, a CI check or the commit history.
+
+**Where it lives.** `check_commit.py` reads this working copy first. In a linked git worktree whose `STATE.md` has no format, it then reads the project's main working copy. So a repo that ignores `.specs/` saves it once, in the main working copy. A later change goes to the file the check read.
+
+---
+
 ### `## Handoff` - pause snapshot (~500 tokens, overwritten each pause)
 
-Written only when the user pauses or a session ends on purpose. A compaction gives no warning, so the live state of a feature is never here: it is the feature's own files - `spec.md` and `tasks.md` (`**Approved**:` lines, completion marks, `## Handoff` with `**Settled mid-build:**`, `**Dispatched:**` and `**Walked:**`), `proofs.md`, `verification.md`, `screens.md` - and git. On resume, this snapshot is a starting hypothesis reconciled against them (see Resume below).
+Written only when the user pauses or a session ends on purpose. A compaction gives no warning, so the live state of a feature is never here: it is the feature's own files - `spec.md`, `design.md` and `tasks.md` (`**Approved**:` lines, completion marks, `## Handoff` with `**Settled mid-build:**`, `**Dispatched:**` and `**Walked:**`), `proofs.md`, `verification.md`, `screens.md` - and git. On resume, this snapshot is a starting hypothesis reconciled against them (see Resume below).
 
 **Format:**
 
@@ -52,7 +75,7 @@ Written only when the user pauses or a session ends on purpose. A compaction giv
 
 - **Feature**: [feature name / .specs path]
 - **Phase / Slice**: [e.g., Execute / S2 - the void path]
-- **Completed**: [comma-separated task IDs or "none"]
+- **Completed**: [comma-separated slice IDs or "none"]
 - **In-progress** (file:line): [e.g., `src/billing/subscription.service.ts:88` - mid-write]
 - **Next step**: [one sentence - exactly what to do next]
 - **Blockers**: [none | description]
@@ -86,25 +109,28 @@ If the file does not yet exist, create it with both section headers and empty bo
 | ------- | ------- | --------- |
 | Design phase, Step 1 (Load Context) | `## Decisions` | **Read** - conform to active decisions or supersede |
 | Design phase, Tech Decisions step | `## Decisions` | **Append** - only for project-level decisions |
+| Before the first commit, when the repo has its own format | `## Commits` | **Write** - this section only |
+| The saved format turned out wrong | `## Commits` | **Replace** - in the file the check read, with the message as an example |
 | Pause work / end of session | `## Handoff` | **Replace** - overwrite Handoff section only |
 | Resume work / start of session | `## Handoff` | **Read** - load snapshot, then reconcile with git before acting |
 | Resume work / start of session | `## Decisions` | **Read** - re-confirm active constraints before designing |
-| After a compaction | both, then the feature's files | **Read** - the same Resume procedure |
+| After a compaction | every section, then the feature's files | **Read** - the same Resume procedure |
 
 ---
 
 ## Section-scoped write rule (critical)
 
-One file holds two lifecycles. Writes MUST target their section only:
+One file holds several lifecycles. Writes MUST target their section only:
 
 - **Design appends** to `## Decisions`. It MUST NOT touch `## Handoff`.
+- **The commit step writes** `## Commits`. The main working copy's file is shared by every worktree, so read it again right before you write, and change nothing outside this section.
 - **Pause replaces** `## Handoff`. It MUST NOT rewrite, reorder, or drop any entry in `## Decisions`.
 
 The correct technique: locate the target section header, replace only the content between it and the next `##` header (or end of file). Never overwrite the full file.
 
 Violating this rule causes one of two failures:
 1. A pause write clobbers the decisions log → decisions are silently lost.
-2. A design append touches the handoff snapshot → mid-task state is corrupted.
+2. A design append touches the handoff snapshot → mid-slice state is corrupted.
 
 Both are silent data loss. The section-scoped write rule is the single correctness invariant of this memory layer.
 
@@ -124,7 +150,7 @@ Both are silent data loss. The section-scoped write rule is the single correctne
 A compaction is a resume: the summary keeps the task and drops the rules.
 
 1. Re-read `SKILL.md`, then the reference for the phase the files show (table below).
-2. Read `.specs/STATE.md` - both sections - and re-confirm active decisions: nothing superseded since?
+2. Read `.specs/STATE.md` - every section - and re-confirm active decisions: nothing superseded since?
 3. Read the feature's files. The `STATE.md` `## Handoff`, when present, is a **hypothesis**, not ground truth.
 4. **Reconcile with git before editing anything:**
    - Current branch vs Handoff `Branch`
@@ -135,7 +161,7 @@ A compaction is a resume: the summary keeps the task and drops the rules.
    - A slice with a green gate and its commit already on the branch → do **not** redo it; mark it complete in `tasks.md` if the file still shows it open, then continue from the next open slice
    - Partial unverified work in the working tree → preserve it, re-run the relevant gate, then finish the status+commit cycle
    - Stale or missing Handoff → rebuild next-step from git + the feature's files
-   - Unexplained local changes you cannot map to the current task → STOP and ask; do not discard them
+   - Unexplained local changes you cannot map to the current slice → STOP and ask; do not discard them
 6. After a compaction in the middle of a run, continue when the files and git agree, and stop only on a conflict. In a new session, propose the reconciled next step to the user before writing any code.
 
 **Where the files put you** - the first row that holds:
@@ -143,10 +169,13 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | The files show | Next |
 | --- | --- |
 | `spec.md` with no `**Approved**:` line | Specify: open questions still the user's - present the spec with them and stop |
-| no `tasks.md`, and the scope owes one | Design or Tasks; a design.md reading `**Reviewed**: dispatched` waits for review.md |
+| `design.md` reading `**Reviewed**: dispatched` | wait for review.md, then resolve every finding |
+| `design.md` still being written: a section of the design missing, or a `[placeholder]` left in it | Design: finish it first, then the review when one is owed, then the design stop |
+| `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
+| no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
-| an open task | Execute it; one whose commit is on the branch is done - mark it |
-| every task done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
+| an open slice | Execute it; one whose commit is on the branch is done - mark it |
+| every slice done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
 | no `proofs.md`, or one at another commit than `HEAD` before any dispatch | `check_proofs.py` (step 10.1) |
 | `**Dispatched:**` names a sub-agent whose file is not on disk (`verification.md`, `screens.md`) | wait for it; send it again only when it cannot return - a new session - and say so on the line |
 | `verification.md` with an open finding, or `screens.md` `**Round**: 1` that diverges | the fix pass, then round 2 |
