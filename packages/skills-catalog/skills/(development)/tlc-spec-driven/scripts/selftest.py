@@ -614,6 +614,142 @@ def run_design_stop():
     return ok
 
 
+TICKET = r"[A-Z][A-Z0-9]*-\d+: .+"
+STATE = """# STATE
+
+## Commits
+
+**Commit format**: `{pattern}`
+**Accepts**: `{accepts}`
+**Source**: `AGENTS.md`
+
+## Handoff
+"""
+
+
+def state_of(pattern=TICKET, accepts="ABC-12: Add a login page"):
+    return STATE.replace("{pattern}", pattern).replace("{accepts}", accepts)
+
+
+def run_commit_format():
+    """check_commit.py judges a header by the format the project saved, and by nothing else it did not save."""
+    if not shipped("check_commit"):
+        return True
+    ok = True
+    base = tempfile.mkdtemp(prefix="commit-format-")
+    main, linked = os.path.join(base, "main"), os.path.join(base, "linked")
+
+    def sh(*a, cwd=main):
+        subprocess.run(["git", "-c", "user.email=s@t", "-c", "user.name=s", *a], cwd=cwd, capture_output=True, check=True)
+
+    def save(root, text):
+        path = os.path.join(root, ".specs", "STATE.md")
+        if text is None:
+            if os.path.exists(path):
+                os.remove(path)
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write_artifact(path, text)
+
+    def judge(desc, message, want_code, *frags, root=main, absent=(), as_file=False, env=None):
+        nonlocal ok
+        argv = ["--message", message]
+        if as_file:
+            msgfile = os.path.join(base, "COMMIT_EDITMSG")
+            write_artifact(msgfile, message)
+            argv = [msgfile]
+        code, out = run_script("check_commit.py", *argv, "--root", root, env=env)
+        if code == want_code and all(f in out for f in frags) and not any(f in out for f in absent):
+            print(f"  ok      check_commit.py: {desc}")
+        else:
+            ok = False
+            print(f"  BROKEN  check_commit.py: {desc} - expected exit={want_code} and {frags}, got exit={code}: "
+                  f"{out.strip()[:400]}")
+
+    try:
+        test = os.path.join(main, "test", "billing.test.ts")
+        body = 'test("BILL-01 suspends", () => {\n  expect(1).toBe(1)\n  expect(2).toBe(2)\n})\n'
+        os.makedirs(os.path.dirname(test))
+        os.makedirs(os.path.join(main, "packages", "api"))
+        write_artifact(test, body)
+        write_artifact(os.path.join(main, ".gitignore"), ".specs/\n")
+        write_artifact(os.path.join(main, "packages", "api", "a.ts"), "1\n")
+        sh("init", "-q")
+        sh("add", "-A")
+        sh("commit", "-qm", "init")
+        sh("worktree", "add", "-q", "--detach", linked)
+        conventional = "header does not match 'type(scope): description'"
+        site = "https://www.conventionalcommits.org"
+        main_state = os.path.join("main", ".specs", "STATE.md")  # git may spell the temp folder before it another way
+
+        judge("COMMIT-01 with no STATE.md a ticket header fails as before", "ABC-123: Add x", 1, conventional, site)
+        save(main, "# STATE\n\n## Decisions\n\n```markdown\n" + state_of() + "```\n")
+        judge("COMMIT-01 with no saved format a ticket header fails as before", "ABC-123: Add x", 1, conventional, site)
+        judge("COMMIT-01 with no saved format a conventional header passes", "feat: add x", 0, "check_commit: OK")
+        judge("COMMIT-01 with no saved format a breaking marker still owes its footer", "feat!: add x", 1, "BREAKING CHANGE")
+
+        save(main, state_of())
+        judge("COMMIT-02 a header in the saved format passes", "ABC-123: Add x", 0, "check_commit: OK")
+        judge("COMMIT-02 a header with a body passes", "ABC-123: Add x.\n\nWhy it matters.\n", 0, "check_commit: OK")
+        judge("COMMIT-02 a message file with git's comments passes", "\n# a note\nABC-123: Add x\n# Please enter\n", 0,
+              "check_commit: OK", as_file=True)
+        judge("COMMIT-03 a header outside the saved format fails and names the file", "Add x", 1, TICKET,
+              main_state, absent=(site,))
+        judge("COMMIT-03 a conventional header fails when the format is another", "feat: add x", 1, TICKET)
+        judge("COMMIT-03 a header that matches only in part fails", "see ABC-123: Add x", 1, TICKET)
+        judge("COMMIT-03 a refused header prints on a Windows console", "Add \u2192 x", 1, TICKET, env={"PYTHONIOENCODING": "cp1252"})
+        judge("COMMIT-03 a message of comments only fails", "# nothing\n", 1, "empty commit message")
+        write_artifact(os.path.join(main, ".specs", "STATE.md"), state_of().replace("\n", "\r\n").encode("utf-8"))
+        judge("COMMIT-02 a STATE.md with CRLF is read the same", "ABC-123: Add x", 0, "check_commit: OK")
+        save(main, state_of(r"#\d+: .+", "#12: Add y"))
+        judge("COMMIT-02 a header that starts with # passes when the format says so", "#123: Add x", 0, "check_commit: OK")
+
+        save(main, state_of())
+        for desc, edit, frag in [
+            ("a skip marker", lambda: write_artifact(test, body.replace("test(", "test.skip(")), "skip or only"),
+            ("a lost assertion", lambda: write_artifact(test, body.replace("  expect(2).toBe(2)\n", "")), "lose 1 assertion"),
+            ("a deleted test", lambda: os.remove(test), "deletes it"),
+        ]:
+            edit()
+            judge(f"COMMIT-04 with a format set, {desc} still fails", "ABC-123: Add x", 1, frag)
+            sh("checkout", "-q", "--", ".")
+
+        for desc, text, frags in [
+            ("a format that is no valid pattern fails", state_of("[A-Z"), ("Commit format", "[A-Z", "STATE.md")),
+            ("a format line with no value fails", state_of("").replace("``", ""), ("Commit format", "no value")),
+            ("a format line with no backticks fails", state_of().replace(f"`{TICKET}`", TICKET), ("Commit format", "no value")),
+            ("two format lines fail", state_of() + "\n**Commit format**: `x`\n", ("Commit format", "2 ")),
+        ]:
+            save(main, text)
+            judge(f"COMMIT-05 {desc}", "ABC-123: Add x", 1, *frags, absent=(conventional,))
+
+        save(main, state_of())
+        judge("COMMIT-12 a linked worktree reads the format of the main copy", "ABC-123: Add x", 0, "check_commit: OK", root=linked)
+        judge("COMMIT-12 a refusal in a linked worktree names the main copy's file", "Add x", 1,
+              main_state, root=linked)
+        save(linked, "# STATE\n\n## Decisions\n")
+        judge("COMMIT-12 a STATE.md with no format does not hide the main copy's", "ABC-123: Add x", 0, "OK", root=linked)
+        save(linked, state_of(r"X\d: .+", "X1: Add y"))
+        judge("COMMIT-12 the worktree's own format wins", "X2: Add x", 0, "check_commit: OK", root=linked)
+        save(linked, state_of(""))
+        judge("COMMIT-12 a broken format in the worktree does not fall through", "ABC-123: Add x", 1, "no value", root=linked)
+        save(linked, None)
+        save(main, None)
+        save(os.path.join(main, "packages", "api"), state_of())
+        judge("COMMIT-12 a project in a subfolder reads the same subfolder of the main copy", "ABC-123: Add x", 0,
+              "check_commit: OK", root=os.path.join(linked, "packages", "api"))
+        link = os.path.join(base, "link")
+        try:
+            os.symlink(linked, link, target_is_directory=True)
+        except OSError:
+            link = linked  # Windows without developer mode
+        judge("COMMIT-12 a project reached through a symlink reads it too", "ABC-123: Add x", 0, "check_commit: OK",
+              root=os.path.join(link, "packages", "api"))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    return ok
+
+
 def run_tooling():
     """Exercise the scripts the skill ships beyond the validators.
 
@@ -872,6 +1008,7 @@ def run_tooling():
                       f"got exit={code}: {out.strip()[:300]}")
 
     ok = run_design_stop() and ok
+    ok = run_commit_format() and ok
 
     # the lessons store has to survive a real round-trip on disk, not only its unit checks
     if not shipped("lessons"):

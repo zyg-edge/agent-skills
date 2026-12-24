@@ -158,7 +158,13 @@ After the gate is green, close the slice record **before** creating the commit. 
 
 Each slice gets its own commit immediately after verification. Never put two slices in one commit.
 
-**Format:** the repo's commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
+**Format:** the repo's own commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
+
+**Save the repo's format before the first commit**, once per project. Look in `AGENTS.md`, `CONTRIBUTING.md`, the commit hooks and the CI checks, then in the last commits on the main branch.
+
+- The repo uses Conventional Commits, or names no format: leave the section out. `check_commit.py` holds the message to Conventional Commits.
+- The repo uses another format: write it under `## Commits` in `.specs/STATE.md`, in the shape [memory.md](memory.md) shows. `check_commit.py` holds every header to it, and still refuses a weakened test.
+- Which copy of `.specs/STATE.md`, for a first save: run `git check-ignore -q .specs/STATE.md`. Exit 0 means git ignores it, so save in the project's main working copy, where every worktree reads it. Exit 1 means the repo shares it, so save in this working copy and let git carry it.
 
 **Rules:**
 

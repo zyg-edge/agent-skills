@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 r"""
-check_commit.py - deterministic Conventional Commits validation.
+check_commit.py - deterministic validation of a commit message and its tests.
 
-The per-slice commit rule mandates Conventional Commits 1.0.0. This makes
-that rule checkable instead of trusting the model to remember the format. Pure
-standard library, zero dependencies, agent-agnostic.
+The message follows the format the project saved in `.specs/STATE.md`, and Conventional Commits
+1.0.0 when it saved none. This makes that rule checkable instead of trusting the model to
+remember the format. Pure standard library, zero dependencies, agent-agnostic.
 
 It reads the message from (in priority order): a positional file path, --message,
 or stdin. The file-path form matches how git passes the message file to a
@@ -20,7 +20,16 @@ printf or chmod, Git for Windows runs the same file with its own shell:
 
 On Windows write `python` for `python3`, as the PowerShell line does.
 
-What it checks:
+The saved format is a `**Commit format**: `<regular expression>`` line outside code blocks. It is
+read from `<root>/.specs/STATE.md`, and in a linked git worktree that has none, from the same path
+in the project's main working copy.
+
+What it checks with a saved format:
+  ERROR  - the format line has no value in backticks, is there twice, or is no valid pattern
+  ERROR  - the whole header does not match the format
+  WARN   - header longer than 72 characters
+
+What it checks with none:
   ERROR  - header does not match  type(scope)!: description
   ERROR  - type is not one of the allowed Conventional Commits types
   ERROR  - description is empty, starts uppercase, or ends with a period
@@ -122,6 +131,79 @@ def check(message):
     return (errors, warnings)
 
 
+FORMAT_LINE_RE = re.compile(r"^(?:[-*+]\s+)?\**\s*Commit format\s*\**\s*:\s*(.*)$", re.IGNORECASE)
+
+
+def state_files(root):
+    """`.specs/STATE.md` of this working copy, then of the project's main one when this is a linked worktree."""
+    yield os.path.join(root, ".specs", "STATE.md")
+    common, prefix = git(root, "rev-parse", "--git-common-dir"), git(root, "rev-parse", "--show-prefix")
+    if common is None or prefix is None:
+        return
+    common = os.path.realpath(os.path.join(root, common.rstrip("\r\n")))
+    if os.path.basename(common) == ".git":  # a bare repo or a submodule has no main copy beside it
+        yield os.path.normpath(os.path.join(os.path.dirname(common), prefix.rstrip("\r\n"), ".specs", "STATE.md"))
+
+
+def read_format(root):
+    """The commit format the project saved: {path, pattern, errors}, or None when no copy holds one."""
+    for path in state_files(root):
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+        found, in_fence = [], False
+        for ln in (x.strip() for x in lines):
+            if ln.startswith("```"):
+                in_fence = not in_fence
+            elif not in_fence and FORMAT_LINE_RE.match(ln):
+                found.append((ln, backticked(FORMAT_LINE_RE.match(ln).group(1))))
+        if found:
+            return judge_format(path, found)
+    return None
+
+
+def backticked(text):
+    """What stands between the first and the last backtick, or '' when nothing does."""
+    first, last = text.find("`"), text.rfind("`")
+    return text[first + 1:last] if first < last else ""
+
+
+def judge_format(path, found):
+    """The saved lines, judged before any message is: a wrong format would refuse good messages."""
+    fmt = {"path": path, "pattern": found[0][1], "errors": []}
+    if len(found) > 1:
+        fmt["errors"].append(f"{path}: {len(found)} `**Commit format**:` lines - keep one")
+    for ln, value in found:
+        if not value.strip():
+            fmt["errors"].append(f"{path}: this line has no value in backticks: {ln}")
+    if not fmt["errors"]:
+        try:
+            re.compile(fmt["pattern"])
+        except re.error as e:
+            fmt["errors"].append(f"{path}: `**Commit format**: `{fmt['pattern']}`` is not a valid pattern: {e}")
+    return fmt
+
+
+def check_format(message, fmt):
+    """(errors, warnings) for a message held to the format the project saved."""
+    if fmt["errors"]:
+        return fmt["errors"], []
+    lines = [ln.rstrip() for ln in message.splitlines() if ln.strip()]
+    # `#123: Add x` is a header where the format says so, and one of git's comments anywhere else.
+    if not (lines and re.fullmatch(fmt["pattern"], lines[0])):
+        lines = [ln for ln in lines if not ln.lstrip().startswith("#")]
+    if not lines:
+        return ["empty commit message"], []
+    header = lines[0]
+    warnings = [f"header is {len(header)} chars (>72): {header[:60]}..."] if len(header) > 72 else []
+    if re.fullmatch(fmt["pattern"], header):
+        return [], warnings
+    return [f"header does not match the project's commit format: {header!r}\n"
+            f"          format:  {fmt['pattern']}\n"
+            f"          read in: {fmt['path']}"], warnings
+
+
 def git(root, *args):
     try:
         out = subprocess.run(["git", *args], cwd=root, capture_output=True, encoding="utf-8", errors="replace",
@@ -218,7 +300,10 @@ def unverified(root):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="check_commit.py", description="Validate a Conventional Commits message.")
+    for stream in (sys.stdout, sys.stderr):  # Windows writes a pipe in the ANSI code page
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    p = argparse.ArgumentParser(prog="check_commit.py", description="Validate a commit message and its tests.")
     p.add_argument("msgfile", nargs="?", default=None,
                    help="a commit message file (as git passes to commit-msg), or the message itself")
     p.add_argument("--message", default=None, help="the commit message as a string")
@@ -230,17 +315,22 @@ def main(argv=None):
         print("check_commit: no message provided (pass a file, --message, or pipe via stdin).", file=sys.stderr)
         return 2
 
-    errors, warnings = check(message)
+    root = os.path.abspath(args.root)
+    fmt = read_format(root)
+    errors, warnings = check_format(message, fmt) if fmt else check(message)
     # git passes the hook a message file that exists: then the commit is the index, not the tree.
     hook = bool(args.message is None and args.msgfile and os.path.isfile(args.msgfile))
-    errors += check_tests(os.path.abspath(args.root), message, staged=hook)
+    errors += check_tests(root, message, staged=hook)
     for w in warnings:
         print(f"  WARN  {w}")
     for e in errors:
         print(f"  ERROR {e}")
     if errors:
-        print("\ncheck_commit: FAIL - fix the message (https://www.conventionalcommits.org/en/v1.0.0/) "
-              "or the tests, then run it again")
+        if fmt:
+            print("\ncheck_commit: FAIL - fix the message, the saved format or the tests, then run it again")
+        else:
+            print("\ncheck_commit: FAIL - fix the message (https://www.conventionalcommits.org/en/v1.0.0/) "
+                  "or the tests, then run it again")
         return 1
     print("check_commit: OK")
     for name in unverified(args.root):

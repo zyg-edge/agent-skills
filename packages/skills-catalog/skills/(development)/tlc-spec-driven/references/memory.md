@@ -2,7 +2,7 @@
 
 **File:** `.specs/STATE.md`
 
-A single file with section-scoped parts: `## Decisions`, `## Testing` (how the repo tests, written once by the first feature that needs it - see [tasks.md](tasks.md)) and `## Handoff`. Each section has its own lifecycle; writes are always targeted - never whole-file overwrites.
+A single file with section-scoped parts: `## Decisions`, `## Testing` (how the repo tests, written once by the first feature that needs it - see [tasks.md](tasks.md)), `## Commits` (the repo's commit format, only when it is not Conventional Commits) and `## Handoff`. Each section has its own lifecycle; writes are always targeted - never whole-file overwrites.
 
 ---
 
@@ -38,6 +38,26 @@ If any one is missing, skip it: an easily-reversed choice you will just reverse;
 ```
 
 **Supersession rule:** When a new decision replaces an old one, append a new `AD-NNN` entry and update the old entry's `status` field to `superseded by AD-NNN`. Never delete old entries - the history is the audit trail.
+
+---
+
+### `## Commits` - the repo's commit format
+
+Only for a repo whose format is not Conventional Commits. `check_commit.py` reads it; [implement.md](implement.md) step 7 says when to write it.
+
+**Format** (one value per line, each in backticks):
+
+```markdown
+## Commits
+
+**Commit format**: `[A-Z][A-Z0-9]*-\d+: .+`
+**Source**: `AGENTS.md`
+```
+
+- **Commit format** is a Python regular expression that the whole header has to match, not only a part of it.
+- **Source** is where the repo says so: a file, a hook, a CI check or the commit history.
+
+**Where it lives.** `check_commit.py` reads this working copy first. In a linked git worktree whose `STATE.md` has no format, it then reads the project's main working copy. So a repo that ignores `.specs/` saves it once, in the main working copy.
 
 ---
 
@@ -86,6 +106,7 @@ If the file does not yet exist, create it with both section headers and empty bo
 | ------- | ------- | --------- |
 | Design phase, Step 1 (Load Context) | `## Decisions` | **Read** - conform to active decisions or supersede |
 | Design phase, Tech Decisions step | `## Decisions` | **Append** - only for project-level decisions |
+| Before the first commit, when the repo has its own format | `## Commits` | **Write** - this section only |
 | Pause work / end of session | `## Handoff` | **Replace** - overwrite Handoff section only |
 | Resume work / start of session | `## Handoff` | **Read** - load snapshot, then reconcile with git before acting |
 | Resume work / start of session | `## Decisions` | **Read** - re-confirm active constraints before designing |
@@ -95,9 +116,10 @@ If the file does not yet exist, create it with both section headers and empty bo
 
 ## Section-scoped write rule (critical)
 
-One file holds two lifecycles. Writes MUST target their section only:
+One file holds several lifecycles. Writes MUST target their section only:
 
 - **Design appends** to `## Decisions`. It MUST NOT touch `## Handoff`.
+- **The commit step writes** `## Commits`. The main working copy's file is shared by every worktree, so read it again right before you write, and change nothing outside this section.
 - **Pause replaces** `## Handoff`. It MUST NOT rewrite, reorder, or drop any entry in `## Decisions`.
 
 The correct technique: locate the target section header, replace only the content between it and the next `##` header (or end of file). Never overwrite the full file.
@@ -124,7 +146,7 @@ Both are silent data loss. The section-scoped write rule is the single correctne
 A compaction is a resume: the summary keeps the task and drops the rules.
 
 1. Re-read `SKILL.md`, then the reference for the phase the files show (table below).
-2. Read `.specs/STATE.md` - both sections - and re-confirm active decisions: nothing superseded since?
+2. Read `.specs/STATE.md` - every section - and re-confirm active decisions: nothing superseded since?
 3. Read the feature's files. The `STATE.md` `## Handoff`, when present, is a **hypothesis**, not ground truth.
 4. **Reconcile with git before editing anything:**
    - Current branch vs Handoff `Branch`
