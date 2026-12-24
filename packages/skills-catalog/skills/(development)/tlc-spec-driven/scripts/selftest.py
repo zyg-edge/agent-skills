@@ -648,6 +648,27 @@ def run_design_stop():
             ok = False
             print(f"  BROKEN  validate_tasks.py: STOP-02 a project folder named like the feature - got {code}, {red}: {out.strip()[:300]}")
 
+        # With no tasks.md the spec names the build commands: a missing line would read as a green build.
+        for desc, doc, text, want_code, want_frag in [
+            ("a spec with no Build line fails", "spec.md", "", 1, "spec.md has no `**Build**:` line"),
+            ("a Build line inside a code block does not count", "spec.md", "```\n**Build**: `exit 0`\n```\n", 1,
+             "spec.md has no `**Build**:` line"),
+            ("a Build line that reads none with a reason passes", "spec.md", "**Build**: none - no commands yet\n", 0, "0 error"),
+            ("a design with no spec.md fails", "design.md", "**Reviewed**: not run - no sub-agent\n", 1, "spec.md has no `**Build**:` line"),
+        ]:
+            root = tempfile.mkdtemp(prefix="no-build-")
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            os.makedirs(fdir)
+            write_artifact(os.path.join(fdir, doc), "# Billing\n\n" + APPROVAL + text)
+            early, _ = run_script("validate_tasks.py", FEATURE, "--root", root)
+            code, out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute")
+            shutil.rmtree(root, ignore_errors=True)
+            if early == 0 and code == want_code and want_frag in out and "Traceback" not in out:
+                print(f"  ok      validate_tasks.py: with no tasks.md, {desc} with --execute")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_tasks.py: with no tasks.md, {desc} - got {early}, {code}: {out.strip()[-300:]}")
+
         # With no tasks.md the spec's own Build line is the one that has to be green.
         root = tempfile.mkdtemp(prefix="design-stop-")
         fdir = os.path.join(root, ".specs", "features", FEATURE)
@@ -674,7 +695,8 @@ def run_design_stop():
                 write_artifact(os.path.join(fdir, new), f"{title}\n\n{APPROVAL}{rest}")
             code, out = run("validate_verification", root)
             shutil.rmtree(root, ignore_errors=True)
-            if code == want_code and (no_design in out) == (want_code == 1):
+            if code == want_code and (no_design in out) == (want_code == 1) \
+                    and ("the spec, the design and the tasks" in out) == (want_code == 1):
                 print(f"  ok      validate_verification.py: {desc}")
             else:
                 ok = False
@@ -786,6 +808,9 @@ def run_commit_format():
             ("a format that is no valid pattern fails", state_of("[A-Z"), ("Commit format", "[A-Z", "STATE.md")),
             ("a format line with no value fails", state_of("").replace("``", ""), ("Commit format", "no value")),
             ("a format line with no backticks fails", state_of().replace(f"`{TICKET}`", TICKET), ("Commit format", "no value")),
+            ("a pattern too large to compile fails", state_of("a{99999999999999999999}"), ("Commit format", "a{9999", "not a valid pattern")),
+            ("a broken pattern with no example names both", state_of("[A-Z").replace(
+                "**Accepts**: `ABC-12: Add a login page`\n", ""), ("not a valid pattern", "no `**Accepts**:`")),
             ("two format lines fail", state_of() + "\n**Commit format**: `x`\n", ("Commit format", "2 ")),
         ]:
             save(main, text)
@@ -1435,6 +1460,9 @@ def run_spec_tooling():
         "size-template": ("SIZE-02 a size line left as the template fails",
                           "**Size**: [Small / Medium / Large / Complex] - [why]", 1, "write " + shape),
         "size-hole": ("SIZE-02 a reason left as a placeholder fails", "**Size**: Large - [why]", 1, "write " + shape),
+        "size-word": ("SIZE-02 a longer word is not a size with a reason", "**Size**: Large-scale", 1, "write " + shape),
+        "size-angle": ("SIZE-02 a reason left as <why> fails", "**Size**: Large - <why>", 1, "write " + shape),
+        "size-long-dash": ("SIZE-02 a size with a long dash passes", "**Size**: Large \u2014 three parts", 0, "0 error"),
         "size-any-case": ("SIZE-02 a size in any case passes", "**size**: large - three parts", 0, "0 error"),
     }
     rule = '- Q1 replayed delivery: "Suspend once." - criteria BILL-01\n\n---'

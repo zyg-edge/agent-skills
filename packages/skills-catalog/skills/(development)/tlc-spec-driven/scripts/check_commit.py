@@ -183,14 +183,16 @@ def judge_format(path, saved):
         errors.append(f"{path}: {len(formats)} `**Commit format**:` lines - keep one")
     if not accepts:
         errors.append(f"{path}: no `**Accepts**:` line beside the format - save a real commit message of this project")
-    if not errors:
-        try:
+    try:
+        re.compile(pattern)
+    except (re.error, OverflowError, RecursionError) as e:
+        errors.append(f"{path}: this line is not a valid pattern ({e}): {formats[0][0]}")
+    else:
+        if len(formats) == 1 and pattern.strip():
             errors += [f"{path}: the format does not match its own example: {ln}"
-                       for ln, value in accepts if not re.fullmatch(pattern, value)]
+                       for ln, value in accepts if value.strip() and not re.fullmatch(pattern, value)]
             errors += [f"{path}: the format matches a message it has to refuse: {ln}"
-                       for ln, value in refuses if re.fullmatch(pattern, value)]
-        except re.error as e:
-            errors.append(f"{path}: this line is not a valid pattern ({e}): {formats[0][0]}")
+                       for ln, value in refuses if value.strip() and re.fullmatch(pattern, value)]
     return {"path": path, "pattern": pattern, "example": accepts[0][1] if accepts else "", "errors": errors}
 
 

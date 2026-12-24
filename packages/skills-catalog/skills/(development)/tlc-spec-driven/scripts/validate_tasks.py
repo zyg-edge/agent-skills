@@ -20,6 +20,7 @@ What it checks (heuristic markdown inspection, not a full parser):
            `Run <name>:` line or no expected line after `|`
   ERROR  - with --execute: spec.md still holds a Confirmed n assumption after its approval
   ERROR  - design.md has no `**Approved**: <date> - user: "<their words>"`; with --execute, spec.md and tasks.md too
+  ERROR  - with --execute and no tasks.md: spec.md has no `**Build**:` line
   ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first slice
 
 Usage:
@@ -383,6 +384,20 @@ def check_findings(path, owed=True):
     return errors
 
 
+def names_build(path):
+    """True when the file has a `Build:` line outside code blocks."""
+    if not os.path.isfile(path):
+        return False
+    in_fence = False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for ln in f:
+            if ln.strip().startswith("```"):
+                in_fence = not in_fence
+            elif not in_fence and BUILD_RE.match(ln.strip()):
+                return True
+    return False
+
+
 def red_build(path, root):
     """Each `Build:` command that fails on this tree, run once as check_proofs.py runs it."""
     from check_proofs import read_checks, run, shell_of
@@ -437,6 +452,9 @@ def main(argv=None):
         if os.path.isfile(spec):
             from validate_spec import check as check_spec
             errors += [e for e in check_spec(spec)[0] if "never asked" in e]
+        if not tasks_path and not names_build(spec):
+            errors.append("spec.md has no `**Build**:` line - with no tasks.md it names the repo's build, type check, lint "
+                          "and whole test suite commands, `;`-separated (or `**Build**: none - <why>`)")
         if not errors:
             errors += red_build(tasks_path or spec, os.path.abspath(args.root))
     for w in warnings:

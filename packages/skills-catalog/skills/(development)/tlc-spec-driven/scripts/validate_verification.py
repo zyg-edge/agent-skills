@@ -422,8 +422,8 @@ def _check_feature(fdir, name):
     errors += _walk_logged(checks_lines, name, os.path.basename(cpath))
     for doc in unapproved(fdir):
         errors.append(
-            f"{name}: {doc} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - the spec and "
-            f"the tasks are approved by the user, in their words, before Execute")
+            f"{name}: {doc} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - the spec, "
+            f"the design and the tasks are approved by the user, in their words, before Execute")
     return errors, warnings
 
 

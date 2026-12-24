@@ -67,7 +67,7 @@ REQUIRED_SECTIONS = [
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 PLACEHOLDER_RE = re.compile(r"^\s*\[.+\]\s*$")
 SIZE_LINE_RE = re.compile(r"^\**\s*Size\s*\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
-SIZE_RE = re.compile(r"^(Small|Medium|Large|Complex)\s*[-\u2013\u2014]\s*(\S.*)$", re.IGNORECASE)
+SIZE_RE = re.compile(r"^(Small|Medium|Large|Complex)\s+[-\u2013\u2014]\s+(\S.*)$", re.IGNORECASE)
 SIZE_SHAPE = "`**Size**: <Small|Medium|Large|Complex> - <reason>`"
 STATUS_VALUES = {"pending", "in design", "in tasks", "implementing", "verified"}
 
@@ -177,7 +177,7 @@ def check_size(lines):
         m = None if in_fence else SIZE_LINE_RE.match(ln.strip())
         if m:
             size = SIZE_RE.match(m.group(1).strip())
-            if size and not PLACEHOLDER_RE.match(size.group(2)):
+            if size and not re.match(r"^(\[.+\]|<.+>)$", size.group(2)):
                 return []
             return [f"the size reads '{m.group(1).strip()[:40]}' - write {SIZE_SHAPE}"]
     return [f"the spec names no size - write {SIZE_SHAPE} under the approval line"]
