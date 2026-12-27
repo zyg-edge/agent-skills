@@ -1,18 +1,15 @@
 # Design: Read the Plan Cold
 
-One fresh sub-agent reads the plan before Tasks is written. It never saw the conversation. The author holds the chat, so what the chat settled reads as written even when the files never say it. A reader without the chat finds that gap, the path that is not there and the decision nobody made.
+One fresh sub-agent that never saw the conversation reads the plan. What the chat settled reads to you as written even when the files never say it; a reader without the chat finds that gap. A second read in your own context is not this review.
 
-A second read in the author's context is not this review: it reapplies the thinking that made the gap.
-
-**When:** the feature has a `design.md`, the design is complete, and Tasks has not started. A feature with no design.md skips it, and so does one whose spec `## Sources` binds a capture: the screens sub-agent holds that feature to its design, and on screens this review cost more and found nothing the score moved on.
+**When:** the feature has a complete `design.md` and Tasks has not started. Skip it when the spec's `## Sources` bind a capture: the screens sub-agent holds that feature to its design.
 
 ## The Round
 
 1. Write `**Reviewed**: dispatched` under the title of design.md, then dispatch one fresh sub-agent with the brief below. A session that finds `dispatched` waits for `review.md`; it never sends a second reviewer.
 2. Resolve every finding in one pass, in the main window, by the rules below.
 3. Ask the user every escalation together, once, and write the answers into the files.
-4. With no finding left open, write `**Reviewed**: review.md`, then go to the design stop: present the design for approval ([design.md](design.md) step 7). Never ask for that approval in the message that carries an escalation: its answer can still change the design.
-5. `validate_tasks.py` refuses the tasks while a finding is open or the design is not approved.
+4. With no finding left open, write `**Reviewed**: review.md`, then go to the design stop: present the design for approval ([design.md](design.md) step 5). Never ask for that approval in the message that carries an escalation: its answer can still change the design.
 
 There is one round and no second reviewer. **No sub-agent, or it fails twice:** write `**Reviewed**: not run - <what failed>` and go to the design stop; the gate warns.
 
