@@ -160,7 +160,7 @@ Each answer goes into the spec in the turn it arrives, twice: the user's words, 
 # [Feature Name] Specification
 
 **Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
-**Size**: [Small / Medium / Large / Complex] - [why]
+**Size**: [Small / Medium / Large / Complex] - [about how many PRs, and why]
 
 ## Problem Statement
 

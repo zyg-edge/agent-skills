@@ -64,11 +64,12 @@ Skip a script only when no code-execution tool is available; then perform the sa
 | ----------- | ------------------------ | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
 | **Small**   | ≤3 files, one sentence   | One-liner spec (inline)                                 | Skip                                            | Skip                          | Implement + verify inline                             |
 | **Medium**  | Clear feature, ≤3 PRs    | Spec (brief)                                            | Skip - design inline                            | Skip - PRs implicit           | Implement + verify                                    |
-| **Large**   | Multi-component feature  | Full spec + requirement IDs                             | What changes, per level + components            | PRs + checks                  | Implement + verify per PR                             |
+| **Large**   | More than 3 PRs          | Full spec + requirement IDs                             | What changes, per level + components            | PRs + checks                  | Implement + verify per PR                             |
 | **Complex** | Ambiguity, new domain    | Full spec + [discuss gray areas](references/discuss.md) | [Research](references/design.md) + architecture | PRs + checks                  | Implement + [interactive UAT](references/validate.md) |
 
 **Rules:**
 
+- **The number of PRs separates Medium from Large**, not the number of components: three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 PRs, <why>`
 - **Specify and Execute are always required** - you always need to know WHAT and DO it
 - **Large and Complex always have a design.md and a tasks.md**: `validate_tasks.py` refuses them without, because each stop hangs on its file
 - **Design is skipped** for Small, and for Medium when the change is straightforward (no architectural decisions, no new patterns)
@@ -83,7 +84,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 - **When it changes,** tell the user the new size, why it changed and which stops that adds or drops, and update the `**Size**:` line in the same turn.
 - **When it gets smaller,** ask the user before you drop a stop, and keep the stop until they agree.
 
-**Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the PRs inline (see [implement.md](references/implement.md)). If that listing reveals more than three PRs, STOP and create a formal `tasks.md` - the Tasks phase was wrongly skipped.
+**Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the PRs inline (see [implement.md](references/implement.md)). If that listing reveals more than three PRs, STOP: the feature is Large, so tell the user, and write the `design.md` and the `tasks.md` it owes.
 
 ## .specs Structure
 

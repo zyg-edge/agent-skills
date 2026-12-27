@@ -41,7 +41,7 @@ If there is no `tasks.md` for this feature, you MUST list the PRs before writing
 - Independently verifiable (its tests prove it before moving on)
 - Independently committable (gets its own commit)
 
-If listing reveals more than three PRs, STOP and create a formal `tasks.md` instead. The Tasks phase was wrongly skipped: judge the size again and tell the user.
+If listing reveals more than three PRs, STOP: the feature is Large. Tell the user the new size and the stops it adds, then write the `design.md` and the `tasks.md` it owes.
 
 ### 1. Pick the PR
 
