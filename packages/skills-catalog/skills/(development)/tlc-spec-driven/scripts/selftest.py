@@ -536,7 +536,8 @@ TOOLING = [
 
 TASKS = """# Billing Tasks
 
-{approval}**Slice gate**: `npx vitest run src/billing`
+{approval}**Split agreed**: 2026-10-25 - user: "ok"
+**Slice gate**: `npx vitest run src/billing`
 **Build**: `exit 0`
 Run unit: `npx vitest run src/billing --reporter=verbose`
 
@@ -913,8 +914,19 @@ def run_queues():
         ("a Service written twice fails", "  Service: web app; Lines: ~80", "  Service: web app; Service: reader; Lines: ~80", 1, "has a `Service:` already"),
         ("the tasks of a PR may say anything", "  Service: web app; Lines: ~80", "  Service: web app; Lines: ~80\n  Tasks: read; Lines: 900", 0,
          "0 error(s), 0 warning(s)"),
-        ("queues that name a test file fail", "`cat results.txt`", "`npx vitest run src/shop/brand.test.ts`", 1, "`Run all` names the test file"),
-        ("queues whose gate names a test file fail", "`echo ok`", "`pytest -v tests/test_brand.py`", 1, "`PR gate` names the test file"),
+        ("queues that name a test file are warned", "`cat results.txt`", "`npx vitest run src/shop/brand.test.ts`", 0, "WARN  `Run all` seems to name the test file"),
+        ("queues whose gate names a test file are warned", "`echo ok`", "`pytest -v tests/test_brand.py`", 0, "WARN  `PR gate` seems to name the test file"),
+        ("a config named like a test does not stop the plan", "`echo ok`", "`npx vitest run --config vitest.e2e.config.ts src/shop`", 0, "0 error(s)"),
+        ("a note with a bold queue name passes", "## PRs\n", "## Split\n\n**Queue A** goes first.\n\n## PRs\n", 0, "0 error(s), 0 warning(s)"),
+        ("lines with a comma are read whole", "~190", "~1,200", 0, "WARN  PR5: ~1200 lines is over"),
+        ("lines with a dot are read whole", "~190", "~1.200", 0, "WARN  PR5: ~1200 lines is over"),
+        ("lines in thousands are read whole", "~190", "about 1.2k", 0, "WARN  PR5: ~1200 lines is over"),
+        ("lines with their unit pass", "~190", "~190 lines", 0, "0 error(s), 0 warning(s)"),
+        ("lines with a note pass", "~190", "~190, tests included (40 of them)", 0, "0 error(s), 0 warning(s)"),
+        ("a range of lines in words fails", "~190", "150 to 250", 1, "is not one number of lines"),
+        ("a range of lines fails", "~190", "150-250", 1, "is not one number of lines"),
+        ("a decimal of a line fails", "~190", "~1.5", 1, "is not one number of lines"),
+        ("a limit with a comma is read whole", "**PR size**: 200", "**PR size**: 1,000", 0, "0 error(s), 0 warning(s)"),
         ("queues that find their tests pass", "`echo ok`", "`npx vitest run src/shop --testNamePattern SHOP`", 0, "0 error(s), 0 warning(s)"),
     ]:
         root, _ = feature(STACK.replace(old, new, 1) if old else STACK)
@@ -995,7 +1007,8 @@ Needs: Base 1
         f"- [ ] **S{n}** part {n} - SHOP-0{min(n, 3)}\n" for n in range(1, 6))
     for desc, size, tasks, spec, want_code, want_frag in [
         ("five slices in a Medium feature fail", "Medium", five, True, 1, "5 slices make this feature Large"),
-        ("three slices in a Medium feature pass", "Medium", five.split("- [ ] **S4**")[0], True, 0, "0 error"),
+        ("three slices in a Medium feature pass", "Medium", five.split("- [ ] **S4**")[0].replace("[ ] **S1", "[x] **S1"), True, 0, "0 error"),
+        ("a new plan with slices owes the split", "Large", five, True, 1, "the plan lists slices and has no `**Split agreed**"),
         ("a plan with no spec fails", "Large", STACK, False, 1, "there is a tasks.md and no spec.md"),
     ]:
         root, fdir = feature(tasks)

@@ -14,10 +14,11 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - more than three PRs, or slices, in a feature whose spec.md does not say Large or Complex
   ERROR  - a tasks.md with no spec.md
   ERROR  - a line of `## PRs` the script cannot read, or a queue or PR outside that section
-  ERROR  - with two queues or more, a `Run` or `PR gate` command that names a test file
   ERROR  - a PR or a queue listed twice
   ERROR  - a queue that waits for anything but a base, a base that waits for anything, or one no queue needs
   ERROR  - a PR under no queue, or with no `Service:` or `Lines:`
+  ERROR  - slices with none checked off yet and no `**Split agreed**:` line
+  WARN   - with two queues or more, a `Run` or `PR gate` command that seems to name a test file
   WARN   - a PR over the `**PR size**:` limit, or one that changes more than one service
   ERROR  - a spec `## Must never` row with no mechanism row in design.md `## Must never`
   ERROR  - a design.md read by nobody cold: no `**Reviewed**:` line, a reviewer still `dispatched`, no
@@ -197,7 +198,7 @@ def check(tasks_path):
     plan_errors, plan_warnings = check_plan(lines)
     errors += plan_errors
     warnings += plan_warnings
-    errors += named_test_files(lines)
+    warnings += named_test_files(lines)
     errors += must_never_mechanisms(os.path.dirname(os.path.abspath(tasks_path)))
     for rid in spec_ids:
         if id_key(rid) not in closed:
@@ -211,14 +212,14 @@ TEST_FILE_RE = re.compile(r"[\w./-]*(?:[\w-]+\.(?:test|spec|e2e)\.\w+|\btest_\w+
 
 def named_test_files(lines):
     """With queues in parallel, a branch does not hold the test files of the others, so a `Run` or `PR gate`
-    command that names a file fails there."""
+    command that names a file fails there. A name is only a hint, so this warns."""
     if sum(1 for q in read_queues(lines) if q.startswith("Queue")) < 2:
         return []
     stripped = [ln.strip() for ln in lines]
     commands = [(f"Run {name}", cmd) for name, cmd in read_runs(stripped).items()]
     commands += [("PR gate", m.group(1)) for m in map(PR_GATE_RE.match, stripped) if m]
-    return [f"`{name}` names the test file `{TEST_FILE_RE.search(cmd).group()}`, which the branches of the other queues do not "
-            f"have - select the tests by folder, pattern or tag" for name, cmd in commands if TEST_FILE_RE.search(cmd)]
+    return [f"`{name}` seems to name the test file `{TEST_FILE_RE.search(cmd).group()}`; if it is one, the branches of the other "
+            f"queues do not have it - select the tests by folder, pattern or tag" for name, cmd in commands if TEST_FILE_RE.search(cmd)]
 
 
 def _rows(path, heading):
