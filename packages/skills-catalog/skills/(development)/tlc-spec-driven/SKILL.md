@@ -67,7 +67,7 @@ Skip a script only when no code-execution tool is available; then make the same 
 
 - **The number of PRs separates Medium from Large,** not the number of services or queues: count the base, the queues and the finish together, and three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 PRs, <why>`.
 - **Specify and Execute are always required.** Large and Complex always have a design.md and a tasks.md.
-- **Medium gets a design** when the change is not straightforward (an architectural decision, a new pattern, component interactions to plan), and tasks when its PRs are not obvious. With no tasks.md, the `Run` and `**Build**:` lines go at the end of `spec.md`, and Execute starts by listing the PRs. More than three makes the feature Large.
+- **Medium gets a design** when the change is not straightforward (an architectural decision, a new pattern, component interactions to plan), and tasks when its PRs are not obvious. With no tasks.md, two kinds of line go at the end of `spec.md`: one `**Run <name>**:` line for each command that runs the feature's tests and prints each test's name, and the `**Build**:` line. Execute then starts by listing the PRs. More than three makes the feature Large.
 - **Discuss runs within Specify** when there are gray areas that need the user, or when the feature has any of these: persistence or state, external calls, auth, payments, concurrency, state transitions.
 - **Interactive UAT runs within Execute** only for user-facing features with complex behavior.
 

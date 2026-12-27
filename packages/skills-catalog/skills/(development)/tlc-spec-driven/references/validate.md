@@ -43,7 +43,7 @@ verified_sha: <full sha of HEAD the Verifier read, from `git rev-parse HEAD`>
 - C15's test uses one layer; the probe with two layers behaved.
 ```
 
-With nothing wrong, write `None - <the probes run, in one line>` under `## Findings` and `**Verdict**: PASS`. Leave `Closed` empty: whoever fixes fills it. Return the findings in chat.
+With nothing wrong, write `None - <the probes run, in one line>` under `## Findings` and `**Verdict**: PASS`. Leave `Closed` empty: whoever fixes fills it. When you run this file in a new session because there are no sub-agents, write `**Verifier**: self-verified (degraded - no sub-agent)` instead; the gate warns. Return the findings in chat.
 
 ## The gate
 
