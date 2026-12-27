@@ -11,7 +11,10 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - a PR names no requirement ID and no `none: <why>`, or an ID the spec does not define
   ERROR  - a requirement of spec.md that no PR closes, or that two PRs close
   ERROR  - no `**Split agreed**:` line in the user's words, or no `**PR size**:` line
-  ERROR  - more than three PRs in a feature whose spec.md does not say Large or Complex
+  ERROR  - more than three PRs, or slices, in a feature whose spec.md does not say Large or Complex
+  ERROR  - a tasks.md with no spec.md
+  ERROR  - a line of `## PRs` the script cannot read, or a queue or PR outside that section
+  ERROR  - with two queues or more, a `Run` or `PR gate` command that names a test file
   ERROR  - a PR or a queue listed twice
   ERROR  - a queue that waits for anything but a base, a base that waits for anything, or one no queue needs
   ERROR  - a PR under no queue, or with no `Service:` or `Lines:`
@@ -51,10 +54,9 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
-from pr_plan import check_plan, describe, id_key, owes_reason, read_plan
-from validate_spec import check as check_spec, owed_files, size_of
+from pr_plan import check_plan, describe, id_key, owes_reason, problems, read_plan, read_queues
+from validate_spec import check as check_spec, owed_files
 
-LARGE_ABOVE = 3  # PRs in the base, the queues and the finish together (SKILL.md, Auto-Sizing)
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
 PROOF_RE = re.compile(r"^\**\s*Proof\s*\**\s*:\s*(.+)$", re.IGNORECASE)
 BUILD_RE = re.compile(r"^\**\s*Build\s*\**\s*:\s*(.+)$", re.IGNORECASE)
@@ -173,6 +175,7 @@ def check(tasks_path):
 
     plan = read_plan(lines)
     if not plan:
+        errors += problems(lines)
         errors.append("no PRs (`- [ ] **PR1** ...`) parsed - a tasks.md with no PR closes no requirement")
         return errors, warnings
     spec = os.path.join(os.path.dirname(os.path.abspath(tasks_path)), "spec.md")
@@ -181,11 +184,6 @@ def check(tasks_path):
         with open(spec, encoding="utf-8", errors="replace") as f:
             spec_lines = f.read().splitlines()
         spec_ids = requirement_ids([ln.strip() for ln in spec_lines])
-        # The size decides whether the user approves a design, so the plan's own count has the last word.
-        prs = sum(1 for pr in plan.values() if not pr["old"])
-        if prs > LARGE_ABOVE and size_of(spec_lines) in ("small", "medium"):
-            errors.append(f"{prs} PRs make this feature Large, and spec.md says {size_of(spec_lines).capitalize()} - tell the "
-                          f"user, change the `**Size**:` line, and get the design approved before the tasks")
     known = {id_key(r) for r in spec_ids}
     closed = set()
     for pid, pr in plan.items():
@@ -199,12 +197,28 @@ def check(tasks_path):
     plan_errors, plan_warnings = check_plan(lines)
     errors += plan_errors
     warnings += plan_warnings
+    errors += named_test_files(lines)
     errors += must_never_mechanisms(os.path.dirname(os.path.abspath(tasks_path)))
     for rid in spec_ids:
         if id_key(rid) not in closed:
             errors.append(f"{rid}: no PR closes it - name it on the PR that finishes it")
 
     return errors, warnings
+
+
+TEST_FILE_RE = re.compile(r"[\w./-]*(?:[\w-]+\.(?:test|spec|e2e)\.\w+|\btest_\w+\.\w+|\w+_(?:test|spec)\.\w+)")
+
+
+def named_test_files(lines):
+    """With queues in parallel, a branch does not hold the test files of the others, so a `Run` or `PR gate`
+    command that names a file fails there."""
+    if sum(1 for q in read_queues(lines) if q.startswith("Queue")) < 2:
+        return []
+    stripped = [ln.strip() for ln in lines]
+    commands = [(f"Run {name}", cmd) for name, cmd in read_runs(stripped).items()]
+    commands += [("PR gate", m.group(1)) for m in map(PR_GATE_RE.match, stripped) if m]
+    return [f"`{name}` names the test file `{TEST_FILE_RE.search(cmd).group()}`, which the branches of the other queues do not "
+            f"have - select the tests by folder, pattern or tag" for name, cmd in commands if TEST_FILE_RE.search(cmd)]
 
 
 def _rows(path, heading):

@@ -57,7 +57,7 @@ The next open PR in tasks.md, in order, or the one the user names. A session tha
 
 **Each PR gets its own branch,** on top of the one before it in the queue, so each is reviewed on its own. Make it the way the repo's docs say when they name a tool for it, and with plain git when they do not. Pushing or opening a PR still needs an explicit go-ahead.
 
-**When every queue is done,** the session that holds the plan brings them together at one `HEAD` - the main branch when they are merged, otherwise a local branch with all of them - builds the finish there, and goes on to step 9. The feature is switched on for users only after step 10 passes.
+**When every queue is done,** the session that holds the plan brings them together at one `HEAD` - the main branch when they are merged, otherwise a local branch with all of them - builds the finish there, and goes on to step 9. With a finish, the feature is switched on for users only after step 10 passes. Without one, each queue is live once it is merged, as the user agreed at the split.
 
 ### 2. State Implementation Plan
 
@@ -173,7 +173,7 @@ Each PR gets its own commit immediately after verification. Never put two PRs in
 
 **Checkpoint, with a `tasks.md`.** When this PR was the last one a user story of the spec waited for, run `python3 <skill-dir>/scripts/check_proofs.py <feature> --closed` before the next PR. It proves the requirements of every PR checked off so far. When queues are built in several sessions, add `--queue "Queue B"` with the name of yours: the code of the other queues is not in your branch. A red row is fixed now, while the next goal is not built on it yet, in a commit of its own on that PR's branch.
 
-**Longer than planned.** When a PR passes the limit while you build it, split it at the next clean point, and update the list and the estimates. A split inside the queue that adds no scope needs no new approval: tell the user.
+**Longer than planned.** When a PR passes the limit while you build it, split it at the next clean point, and update the list and the estimates. A split inside the queue that adds no scope needs no new approval: tell the user. One that takes a Medium feature past three PRs makes it Large, and it owes a design.
 
 **Format:** the repo's own commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
 

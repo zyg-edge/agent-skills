@@ -11,7 +11,7 @@ Usage:
   python3 <skill-dir>/scripts/draw_plan.py [tasks.md path | feature name] [--root DIR] [--out FILE]
 
 Writes pr-plan.html beside tasks.md unless --out names another file, and prints the text drawing.
-Exit codes: 0 drawn, 1 nothing to draw (no queue in the file), 2 usage error.
+Exit codes: 0 drawn, 1 nothing to draw, or a line it cannot read, 2 usage error.
 """
 
 import argparse
@@ -23,7 +23,7 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
-from pr_plan import describe, goal_ends, read_plan, read_queues
+from pr_plan import describe, goal_ends, problems, read_plan, read_queues
 from validate_tasks import resolve_tasks
 
 ANSWER_RE = re.compile(r"^\d+\.\s+\**([^*:]+?)\**\s*:\s*\**\s*(.+)$")
@@ -75,10 +75,14 @@ def page(feature, lines, spec_lines):
     total = sum(pr["size"] or 0 for pr in plan.values())
     kinds = [f"{n} {word} queue{'' if n == 1 else 's'}" for n, word in ((count["Base"], "base"), (count["Queue"], "feature")) if n]
     name = feature.replace("-", " ").replace("_", " ").strip()
+    listed = {pr["queue"] for pr in plan.values()}
+    # `products (about 3 PRs)` is the estimate for the split; once the PRs are listed it only cuts the name short.
+    named = {q: re.sub(r"\s*\((?:about|~)[^)]*\)\s*$", "", queues[q]["title"], flags=re.IGNORECASE) if q in listed
+             else queues[q]["title"] for q in queues}
     data = {
         "name": f"{name[:1].upper()}{name[1:]} PR queues",
         "count": (f"{len(plan)} PRs, about {total} lines, in " if plan else "") + " and ".join(kinds) + ".",
-        "queues": [{"id": q, "title": queues[q]["title"], "waits": waits_for(q, queues),
+        "queues": [{"id": q, "title": named[q], "waits": waits_for(q, queues),
                     "prs": [{"id": pid, "title": titles.get(pid, ""), "service": pr["service"], "lines": pr["size"]}
                             for pid, pr in plan.items() if pr["queue"] == q]} for q in queues],
         "answers": [[question, answer, decides] for (question, decides), answer in zip(QUESTIONS, answers(lines))],
@@ -113,6 +117,10 @@ def main(argv=None):
     if os.path.isfile(spec):
         with open(spec, encoding="utf-8", errors="replace") as f:
             spec_lines = f.read().splitlines()
+    wrong = problems(lines)
+    if wrong:
+        print("draw_plan: the drawing would not match the file\n" + "\n".join(f"  ERROR {w}" for w in wrong))
+        return 1
     if not read_queues(lines):
         print("draw_plan: no `### Base 1:` or `### Queue A:` heading in the file - nothing to draw")
         return 1

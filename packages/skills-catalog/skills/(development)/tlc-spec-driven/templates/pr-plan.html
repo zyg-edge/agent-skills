@@ -44,7 +44,7 @@ button:focus-visible{outline:2px solid var(--ready);outline-offset:2px}
 .nb{fill:var(--surface);stroke:var(--c);stroke-width:2}
 .n-eye{font:600 10px var(--mono);letter-spacing:.08em;fill:var(--muted)}.n-name{font:600 15px var(--display);fill:var(--ink)}
 .n-prs{font:500 11px var(--mono);fill:var(--muted)}.n-state{font:600 12px var(--body);fill:var(--c)}
-.edge{fill:none;stroke-width:2}
+.edge{fill:none;stroke-width:2;stroke-linejoin:round}
 .waiting{--c:var(--plan);--cs:var(--plan-soft)}.ready{--c:var(--ready);--cs:var(--ready-soft)}.merged{--c:var(--done);--cs:var(--done)}
 .pill{font-family:var(--mono);font-size:.72rem;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;
   background:var(--cs);color:var(--c)}
@@ -112,27 +112,31 @@ const all=()=>merged.size===Q.length;
 const inside=q=>q.prs.length?q.prs.map(p=>p.id):[];
 const sub=q=>{const p=inside(q);return !p.length?"PRs come next":p.length>4?p[0]+" to "+p[p.length-1]:p.join(" · ")};
 
-// The map: a column per kind on a wide screen, rows of two on a narrow one.
+// The map: a column per kind on a wide screen, rows of two on a narrow one. An arrow that passes a column or a row goes around it.
 const layer=q=>q.id==="Base 0"?0:q.id==="Finish"?3:q.id.startsWith("Base")?1:2;
 const NODES=[...Q.map(q=>({id:q.id,layer:layer(q),needs:q.id==="Finish"?Q.filter(x=>layer(x)===2).map(x=>x.id):q.waits})),
   {id:CHECK,layer:4,needs:Q.some(q=>q.id==="Finish")?["Finish"]:Q.filter(q=>layer(q)===2).map(q=>q.id)}];
 function places(){
-  const cols=[0,1,2,3,4].map(l=>NODES.filter(n=>n.layer===l)).filter(c=>c.length),pos={};
+  const cols=[0,1,2,3,4].map(l=>NODES.filter(n=>n.layer===l)).filter(c=>c.length),pos={},rank={};
   if(narrow.matches){
-    let y=6;
-    cols.forEach(c=>{for(let i=0;i<c.length;i+=2){const row=c.slice(i,i+2);
-      row.forEach((n,j)=>pos[n.id]=[row.length===1?98:6+j*(W-22+14),y]);y+=H+(i+2<c.length?16:52)}});
-    return {pos,w:362,h:y-46,nw:W-22};
+    let y=6,r=0;
+    cols.forEach(c=>{for(let i=0;i<c.length;i+=2,r++){const row=c.slice(i,i+2);
+      row.forEach((n,j)=>{pos[n.id]=[row.length===1?108:16+j*(W-22+14),y];rank[n.id]=r});y+=H+(i+2<c.length?28:52)}});
+    return {pos,rank,w:382,h:y-46,nw:W-22};
   }
   const gap=cols.length>4?70:cols.length>3?110:150,tall=Math.max(...cols.map(c=>c.length)),h=tall*(H+36)-36+12;
-  cols.forEach((c,x)=>c.forEach((n,i)=>pos[n.id]=[6+x*(W+gap),(h-(c.length*(H+36)-36))/2+i*(H+36)]));
-  return {pos,w:cols.length*(W+gap)-gap+12,h,nw:W};
+  cols.forEach((c,x)=>c.forEach((n,i)=>{pos[n.id]=[6+x*(W+gap),(h-(c.length*(H+36)-36))/2+i*(H+36)];rank[n.id]=x}));
+  const around=NODES.some(n=>n.needs.some(a=>rank[n.id]-rank[a]>1));
+  return {pos,rank,w:cols.length*(W+gap)-gap+12,h:h+(around?20:0),lane:h+10,nw:W};
 }
 function map(){
-  const {pos,w,h,nw}=places(),chars=Math.floor(nw/8.2);
+  const {pos,rank,w,h,lane,nw}=places(),chars=Math.floor(nw/8.2);
   const edges=NODES.flatMap(n=>n.needs.filter(a=>pos[a]).map(a=>{
     const [ax,ay]=pos[a],[bx,by]=pos[n.id],ok=merged.has(a);let d;
-    if(narrow.matches){const x1=ax+nw/2,y1=ay+H,x2=bx+nw/2,y2=by-5,m=(y1+y2)/2;d=`M${x1} ${y1}C${x1} ${m},${x2} ${m},${x2} ${y2}`}
+    const far=rank[n.id]-rank[a]>1;
+    if(narrow.matches&&far){const left=ax+nw/2<w/2,x1=left?ax:ax+nw,x=left?5:w-5;d=`M${x1} ${ay+H/2}H${x}V${by-14}H${bx+nw/2}V${by-5}`}
+    else if(far){const x1=ax+nw,x2=bx-5;d=`M${x1} ${ay+H/2}H${x1+18}V${lane}H${x2-22}V${by+H/2}H${x2}`}
+    else if(narrow.matches){const x1=ax+nw/2,y1=ay+H,x2=bx+nw/2,y2=by-5,m=(y1+y2)/2;d=`M${x1} ${y1}C${x1} ${m},${x2} ${m},${x2} ${y2}`}
     else{const x1=ax+nw,y1=ay+H/2,x2=bx-5,y2=by+H/2,m=(x1+x2)/2;d=`M${x1} ${y1}C${m} ${y1},${m} ${y2},${x2} ${y2}`}
     return `<path class="edge" d="${d}" style="stroke:var(${ok?"--ok":"--line-strong"})" marker-end="url(#${ok?"to-ok":"to"})"/>`})).join("");
   const marker=(id,c)=>`<marker id="${id}" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(${c})"/></marker>`;
@@ -145,7 +149,7 @@ function map(){
       +`<text class="n-state" x="${x+12}" y="${y+79}">${state}</text></g>`}).join("");
   $("map").innerHTML=`<svg viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="group" aria-label="What each queue waits for"><defs>${marker("to","--line-strong")}${marker("to-ok","--ok")}</defs>${edges}${boxes}</svg>`;
 }
-const lane=q=>"queue-"+q.id.replace(/\s+/g,"-");
+const laneId=q=>"queue-"+q.id.replace(/\s+/g,"-");
 function show(){
   const ready=Q.filter(q=>tone(q)==="ready"),prs=Q.flatMap(q=>q.prs.map(p=>({t:tone(q),n:p.lines||0})));
   Q.forEach((q,i)=>{const b=$("merge").children[i];b.setAttribute("aria-pressed",merged.has(q.id));b.disabled=blocked(q).length>0});
@@ -163,7 +167,7 @@ function show(){
     const cards=q.prs.map(p=>`<article class="card ${t}"><div class="card-top"><span class="pid">${esc(p.id)}</span><span class="pill ${t}">${LABEL[t]}</span></div>`
       +`<p class="ctitle">${esc(p.title)}</p><div class="meta"><span class="kind">${esc(p.service||"service not named")}</span>${p.lines?`<span>~${p.lines} lines</span>`:""}</div></article>`)
       .join('<span class="arrow" aria-hidden="true">→</span>')||`<p class="muted small">The PRs are listed once the split is agreed. <span class="pill ${t}">${LABEL[t]}</span></p>`;
-    return `<div class="lane" id="${lane(q)}"><div class="lane-head"><h3>${esc(q.id+(q.title?": "+q.title:""))}</h3><p class="muted small">${esc(waits)}</p></div><div class="cards">${cards}</div></div>`}).join("");
+    return `<div class="lane" id="${laneId(q)}"><div class="lane-head"><h3>${esc(q.id+(q.title?": "+q.title:""))}</h3><p class="muted small">${esc(waits)}</p></div><div class="cards">${cards}</div></div>`}).join("");
   const goal=(a,b,t,s)=>`<li><span><b>${esc(a)}</b><span class="small">${esc(b)}</span></span><span class="pill ${t}">${s}</span></li>`;
   $("goals").innerHTML=D.goals.map(g=>{const ok=g.queues.every(q=>merged.has(q));
     return goal(g.title,`Tested once ${list(g.after)} ${g.after.length>1?"are":"is"} built`,ok?"merged":"waiting",ok?"Done":"Not yet")}).join("")
@@ -180,7 +184,7 @@ Q.forEach(q=>{const b=document.createElement("button");b.type="button";b.textCon
     show()})});
 function go(e){const g=e.target.closest("[data-go]");if(!g)return;e.preventDefault();
   const q=Q.find(x=>x.id===g.dataset.go);
-  (q?$(lane(q)):$("goals")).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
+  (q?$(laneId(q)):$("goals")).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
 $("map").addEventListener("click",go);
 $("map").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" ")go(e)});
 narrow.addEventListener("change",map);

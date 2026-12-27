@@ -49,6 +49,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, criterion_id
+from pr_plan import makes_large
 
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 USER_QUOTE_RE = re.compile(r"\buser\b[^\"“]*[\"“][^\"”]{3,}[\"”]", re.IGNORECASE)
@@ -200,17 +201,24 @@ def check_size(lines):
 def owed_files(fdir, names):
     """An error for each of `names` that a Large or Complex feature owes the user and has not written, or
     for a size that is missing or that nobody can read. Each stop hangs on its file, so a file never
-    written would skip its stop in silence. A Small feature has no spec.md and owes nothing."""
-    spec = os.path.join(fdir, "spec.md")
+    written would skip its stop in silence. A Small feature has neither spec.md nor tasks.md and owes
+    nothing. The plan's own count has the last word on whether a feature is Large."""
+    spec, tasks = os.path.join(fdir, "spec.md"), os.path.join(fdir, "tasks.md")
     if not os.path.isfile(spec):
-        return []
+        return ["there is a tasks.md and no spec.md - the spec says the size and holds the requirements; write it and "
+                "stop for the user's approval"] if os.path.isfile(tasks) else []
     with open(spec, encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()
     if check_size(lines):
         return [f"spec.md: {e}" for e in check_size(lines)]
     size = size_of(lines)
     if size not in ("large", "complex"):
-        return []
+        large = None
+        if os.path.isfile(tasks):
+            with open(tasks, encoding="utf-8", errors="replace") as f:
+                large = makes_large(f.read().splitlines())
+        return [f"{large} make this feature Large, and spec.md says {size.capitalize()} - tell the user, change the "
+                f"`**Size**:` line, and get the design approved"] if large else []
     return [f"spec.md says the size is {size.capitalize()} and there is no {name} - write it and stop for the user's "
             f"approval; when the feature turned out smaller, ask the user before you change the size"
             for name in names if not os.path.isfile(os.path.join(fdir, name))]
