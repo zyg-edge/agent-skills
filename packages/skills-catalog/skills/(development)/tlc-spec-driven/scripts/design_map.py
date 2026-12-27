@@ -84,7 +84,7 @@ def read_design(text):
             key = "in-" + re.sub(r"\W+", "-", name.lower()) if name else m.group(1).lower()
             if key in levels:
                 refuse(number, s, "is there twice")
-            level = levels.setdefault(key, {"name": name, "today": None, "after": None, "home": [], "arrows": [], "line": number})
+            level = levels.setdefault(key, {"name": name, "today": None, "after": None, "home": [], "arrows": []})
             table = None
             continue
         if re.match(r"^#", s):
@@ -177,7 +177,7 @@ def read_design(text):
         elif old and state[0] != "rem":
             refuse(number, s, f"- `{old[0]}` is gone after, so this arrow is `gone` too")
         else:
-            level["arrows"].append({"id": f"a{number}", "from": a, "to": b, "state": state[0], "today": state[1], "after": state[2],
+            level["arrows"].append({"id": f"{len(level['arrows'])}-{a}-{b}", "from": a, "to": b, "state": state[0], "today": state[1], "after": state[2],
                                     "tech": tech})
 
     systems = [p for p in levels.get("system", {}).get("home", []) if parts[p]["kind"] == "system"]

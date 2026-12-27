@@ -1210,7 +1210,7 @@ def run_design_map():
                 for b in list(lv["pos"].values())[i + 1:])
     routed = all(len(a["route"]) == 6 for lv in levels.values() for a in lv["arrows"])
     tell("no box covers another and every arrow has a way", apart and routed, str(levels))
-    again = draw(DESIGN)[2]
+    again = draw(DESIGN.replace("\n\n", "\n\n\n"))[2]  # an empty line changes nothing on the page
     tell("the same design gives the same page", again == page, "the pages differ")
     read = read_design(DESIGN)[0]
     text = "\n\n".join(f"{title}\n" + "\n".join(lines[:2]) + "\n\n| Part | Kind | Today | After | Watch out |\n" + "\n".join(
