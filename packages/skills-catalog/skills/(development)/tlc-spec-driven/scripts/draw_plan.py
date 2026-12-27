@@ -3,8 +3,8 @@
 draw_plan.py - draw the queues of a tasks.md for the user: a page to click through, and the same as text.
 
 The page is one self-contained HTML file with no network access, so it can be published where the agent
-has a tool for that, or opened from disk. It shows the queues side by side, which of them can merge at
-each step, and the four answers behind the split. It works before any PR is written, from the queue headings
+has a tool for that, or opened from disk. It shows the queues side by side, which of them can merge
+once others are in, and the four answers behind the split. It works before any PR is written, from the queue headings
 alone, because the user agrees to the split first.
 
 Usage:
@@ -53,22 +53,6 @@ def waits_for(name, queues):
     return [q for q in queues[name]["needs"] or [] if q in queues and q != name]
 
 
-def merge_steps(queues):
-    """The sets of queues that can merge together, in turn. A queue merges as one stack, its PRs in order."""
-    merged, steps = [], []
-    while len(merged) < len(queues):
-        ready = [q for q in queues if q not in merged and all(w in merged for w in waits_for(q, queues))]
-        if not ready:  # queues that wait for each other: validate_tasks.py names them
-            break
-        steps.append(ready)
-        merged += ready
-    return steps
-
-
-def joined(names):
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-
-
 def titles_of(lines):
     """{PR id: what its line says, without the requirement IDs or the reason that follow the last dash}."""
     out = {}
@@ -98,6 +82,7 @@ header,section{display:grid;gap:12px}.muted{color:var(--muted)}
 button{font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;color:var(--fg);background:var(--card);border:1px solid var(--line);
 border-radius:6px;padding:11px 14px;cursor:pointer}
 button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+button:disabled{opacity:.55;cursor:default}
 button:focus-visible{outline:3px solid var(--ready);outline-offset:2px}
 #say{min-height:3em}
 .board{display:grid;gap:28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start}
@@ -115,25 +100,33 @@ dl{margin:0;display:grid;gap:14px}dt{font-weight:600}dd{margin:0;overflow-wrap:a
 """
 
 SCRIPT = """
-const D=JSON.parse(document.getElementById("plan").textContent);
+const D=JSON.parse(document.getElementById("plan").textContent),names=Object.keys(D);
 const cards=[...document.querySelectorAll("[data-card]")];
-const buttons=[...document.querySelectorAll("[data-step]")];
+const buttons=[...document.querySelectorAll("[data-merge]")];
 const list=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
-function show(n){
-  const merged=new Set(D.steps.slice(0,n).flat()),ready=D.steps[n]||[];
-  buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===n));
+const full=q=>q+(D[q].prs.length?" ("+D[q].prs.join(", ")+")":"");
+let merged=new Set();
+const open=q=>D[q].waits.filter(w=>!merged.has(w));
+function show(){
+  const ready=names.filter(q=>!merged.has(q)&&!open(q).length);
+  buttons.forEach(b=>{const q=b.dataset.merge;b.setAttribute("aria-pressed",merged.has(q));b.disabled=open(q).length>0});
   cards.forEach(c=>{
     const q=c.dataset.queue,done=merged.has(q),now=ready.includes(q);
     c.className=done?"done":now?"ready":"";
-    c.querySelector(".state").textContent=done?"Merged":now?"Ready to merge":"Waits for "+c.dataset.waits;
+    c.querySelector(".state").textContent=done?"Merged":now?"Ready to merge":"Waits for "+list(open(q));
   });
   document.getElementById("say").textContent=ready.length
-    ?list(ready.map(q=>q+(D.prs[q].length?" ("+D.prs[q].join(", ")+")":"")))+(ready.length>1?" can merge at the same time.":" can merge now.")
-     +(ready.some(q=>D.prs[q].length>1)?" The PRs of a queue go in together, in order.":"")
-    :"Every PR is in. The whole feature is checked once at the end.";
+    ?"Can merge now: "+list(ready.map(full))+"."+(ready.some(q=>D[q].prs.length>1)?" The PRs of a queue go in together, in order.":"")
+    :merged.size===names.length?"Every PR is in. The whole feature is checked once at the end.":"Nothing can merge: these queues wait for each other.";
 }
-buttons.forEach((b,i)=>b.addEventListener("click",()=>show(i)));
-show(0);
+buttons.forEach(b=>b.addEventListener("click",()=>{
+  const q=b.dataset.merge;
+  if(!merged.delete(q))merged.add(q);
+  // Taking a base back also takes back what stands on it.
+  for(let n=-1;n!==merged.size;){n=merged.size;merged=new Set([...merged].filter(m=>!open(m).length))}
+  show();
+}));
+show();
 """
 
 
@@ -142,11 +135,10 @@ def page(feature, lines, spec_lines):
     esc = html.escape
     # Before the PRs are written each queue is one card, named after the queue.
     cards = {q: [pid for pid, pr in plan.items() if pr["queue"] == q] or [q] for q in queues}
-    steps = merge_steps(queues)
-    prs = {q: [c for c in ids if c in plan] for q, ids in cards.items()}
+    state = {q: {"waits": waits_for(q, queues), "prs": [c for c in cards[q] if c in plan]} for q in queues}
     count = {k: sum(1 for q in queues if q.startswith(k)) for k in ("Base", "Queue")}
 
-    phases = [("Base", "First: what the queues share"), ("Queue", "Then, at the same time"), ("Finish", "Last")]
+    phases = [("Base", "What the queues stand on"), ("Queue", "The sub-features"), ("Finish", "Last")]
     board = []
     for kind, label in phases:
         members = [q for q in queues if q.startswith(kind)]
@@ -164,18 +156,17 @@ def page(feature, lines, spec_lines):
                 size = f", ~{pr['size']} lines" if pr and pr["size"] else ""
                 detail = f"{pr['service'] or 'service not named'}{size}" if pr else "PRs are listed once the split is agreed"
                 head = f"<strong>{esc(c)}</strong> {esc(titles.get(c, ''))}" if pr else f"<strong>{esc(q)}</strong>"
-                board.append(f'<li data-card="{esc(c)}" data-queue="{esc(q)}" data-waits="{esc(after)}"><span>{head}</span>'
+                board.append(f'<li data-card="{esc(c)}" data-queue="{esc(q)}"><span>{head}</span>'
                              f'<span class="small">{esc(detail)}</span><span class="state"></span></li>')
             board.append("</ol></div>")
         board.append("</div>")
 
-    buttons = "".join(f'<button type="button" data-step="{i}">{"Start" if i == 0 else esc(joined(steps[i - 1])) + " merged"}</button>'
-                      for i in range(len(steps) + 1))
+    buttons = "".join(f'<button type="button" data-merge="{esc(q)}" aria-pressed="false">{esc(q)}</button>' for q in queues)
     given = answers(lines)
     why = "".join(f"<div><dt>{esc(q)}</dt><dd>{esc(a)}</dd></div>" for q, a in zip(QUESTIONS, given))
     ends = "".join(f"<li>{esc(title)}: after {esc(' and '.join(last))}</li>" for title, last in goal_ends(lines, spec_lines))
     # `<` cannot stand in a script block as it is: a title could close it.
-    data = json.dumps({"steps": steps, "prs": prs}).replace("<", "\\u003c")
+    data = json.dumps(state).replace("<", "\\u003c")
     total = sum(pr["size"] or 0 for pr in plan.values())
     what = f"{len(plan)} PRs, about {total} lines, in " if plan else ""
     # No html, head or body tags: the browser adds them, and a host that wraps the page in its own keeps it valid.
@@ -187,7 +178,8 @@ def page(feature, lines, spec_lines):
 <main>
 <header><h1>{esc(feature)} PR plan</h1>
 <p>{what}{count["Base"]} base queue{"" if count["Base"] == 1 else "s"} and {count["Queue"]} feature queue{"" if count["Queue"] == 1 else "s"}. {"Line counts are estimates." if plan else ""}</p></header>
-<section><h2>What can merge, and when</h2><div class="steps" role="group" aria-label="Merge step">{buttons}</div>
+<section><h2>What can merge, and when</h2><p class="muted">Choose a queue to mark it as merged and see what that lets in next.</p>
+<div class="steps" role="group" aria-label="Queues merged">{buttons}</div>
 <p id="say" aria-live="polite"></p><div class="board">{"".join(board)}</div></section>
 {f'<section><h2>Why it is divided this way</h2><dl>{why}</dl></section>' if why else ""}
 {f'<section><h2>When each goal is done</h2><ul>{ends}</ul></section>' if ends else ""}

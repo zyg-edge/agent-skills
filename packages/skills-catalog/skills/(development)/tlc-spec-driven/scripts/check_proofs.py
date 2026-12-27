@@ -32,7 +32,7 @@ command with a pipe is refused, since its exit code would be only the last comma
 
 Usage:
   python3 <skill-dir>/scripts/check_proofs.py <feature> [--root DIR]
-  python3 <skill-dir>/scripts/check_proofs.py <feature> --closed   (a checkpoint, when a goal's PRs are done)
+  python3 <skill-dir>/scripts/check_proofs.py <feature> --closed [--queue "Queue B"]   (a checkpoint, when a goal's PRs are done)
 
 --closed proves only the requirements of the PRs checked off in tasks.md and writes nothing. Without it:
 writes .specs/features/<feature>/proofs.md. Exit 0 every proof passed on a clean tree, 1 otherwise,
@@ -49,7 +49,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import RUN_PROOF_RE, RUN_RE, checks_file, names_id, plan_file, requirement_ids
-from pr_plan import id_key, read_plan
+from pr_plan import id_key, queue_scope, read_plan
 
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
 PROOF_RE = re.compile(r"^\**\s*Proof\s*\**\s*:\s*(.+)$", re.IGNORECASE)
@@ -206,7 +206,11 @@ def main(argv=None):
     ap.add_argument("--closed", action="store_true",
                     help="a checkpoint: prove only the requirements of the PRs already checked off in tasks.md; "
                          "no build, no pictures, no walk, and proofs.md is not written")
+    ap.add_argument("--queue", default=None,
+                    help="with --closed: only this queue (`Queue B`) and the bases it needs, for a session that builds one queue")
     a = ap.parse_args(argv)
+    if a.queue and not a.closed:
+        ap.error("--queue goes with --closed")
     root = os.path.abspath(a.root)
     fdir = os.path.join(root, ".specs", "features", a.feature)
     checks_path = checks_file(fdir)
@@ -220,7 +224,14 @@ def main(argv=None):
             req_ids = requirement_ids([ln.strip() for ln in f.read().splitlines()])
     if a.closed:
         with open(checks_path, encoding="utf-8", errors="replace") as f:
-            done = [pr for pr in read_plan(f.read().splitlines()).values() if pr["done"]]
+            tasks_lines = f.read().splitlines()
+        done = [pr for pr in read_plan(tasks_lines).values() if pr["done"]]
+        if a.queue:
+            scope = queue_scope(tasks_lines, a.queue)
+            if scope is None:
+                print(f"check_proofs: tasks.md has no `### {a.queue}:` heading", file=sys.stderr)
+                return 2
+            done = [pr for pr in done if pr["queue"] in scope]
         closed = {id_key(rid) for pr in done for rid in pr["closes"]}
         req_ids = [rid for rid in req_ids if id_key(rid) in closed]
         if not req_ids:

@@ -858,7 +858,16 @@ def run_queues():
          "### Base 0: shared types\n\n- [ ] **PR9** Add the types\n  Service: types; Lines: ~20\n\n### Base 1: storage", 0,
          "Base 1: PR1 <- PR2  (database, data gateway, after Base 0)"),
         ("a queue that waits for another queue fails", "Needs: Base 2\n", "Needs: Base 2, Queue A\n", 1,
-         "Queue B: needs Queue A, and a queue waits only for the base"),
+         "Queue B: needs `Queue A`, and a queue waits only for the base"),
+        ("a queue that waits for a PR fails", "Needs: Base 2\n", "Needs: Base 2, PR4\n", 1, "Queue B: needs `PR4`, and a queue waits only"),
+        ("a queue that waits for something in words fails", "Needs: Base 2\n", "Needs: the products queue\n", 1,
+         "Queue B: needs `the products queue`, and a queue waits only"),
+        ("a reason in brackets is not a need", "Needs: Base 2\n", "Needs: `Base 2` (the client).\n", 0, "Queue B: PR6  (web app, after Base 2)"),
+        ("a Needs left as the template fails", "Needs: Base 2\n", "Needs: [Base 1]\n", 1, "Queue B: no `Needs:` line"),
+        ("a base may name the shared package", "### Base 1: storage\n", "### Base 0: types\n\n- [ ] **PR9** Add the types\n  Service: types; "
+         "Lines: ~20\n\n### Base 1: storage\nNeeds: Base 0\n", 0, "0 error(s), 0 warning(s)"),
+        ("two PRs with one number fail", "**PR6** Show", "**PR5** Show", 1, "PR5: is listed twice"),
+        ("two queues with one name fail", "### Queue B: the brand", "### Queue A: the brand", 1, "Queue A: is listed twice"),
         ("a base that waits for a base fails", "### Base 2: the page client\n", "### Base 2: the page client\nNeeds: Base 1\n", 1,
          "Base 2: needs Base 1 - a base waits for nothing"),
         ("a base no queue needs fails", "Needs: Base 1, Base 2\n", "Needs: Base 2\n", 1, "Base 1: no queue needs it"),
@@ -906,12 +915,12 @@ Needs: Base 1
 """
     for desc, tasks, want_code, want_text, want_page, no_page in [
         ("a plan is drawn as text and as a page", STACK, 0, "Queue A: PR4 <- PR5",
-         ['data-card="PR4"', '"steps": [["Base 1", "Base 2"], ["Queue A", "Queue B"], ["Finish"]]', '"Queue A": ["PR4", "PR5"]', "Read the products: after PR5"], "SHOP-0"),
+         ['data-card="PR4"', '"Queue A": {"waits": ["Base 1", "Base 2"], "prs": ["PR4", "PR5"]}', '"Queue B": {"waits": ["Base 2"], "prs": ["PR6"]}', "Read the products: after PR5"], "SHOP-0"),
         ("a split with no PR yet is drawn", split, 0, "Queue A: the <products>  (after Base 1)",
-         ['"steps": [["Base 1"], ["Queue A"]]', "the &lt;products&gt;", "products &amp; brand"], "<products>"),
+         ['"Queue A": {"waits": ["Base 1"], "prs": []}', "the &lt;products&gt;", "products &amp; brand"], "<products>"),
         ("a title cannot close the script", STACK.replace("Fetch a page", "</script><b>x"), 0, "", ["&lt;/script&gt;"], "</script><b>"),
-        ("queues that wait for each other still end", split.replace("Needs: Base 1", "Needs: Queue B")
-         + "\n### Queue B: b\nNeeds: Queue A\n", 0, "Queue B: b", ['"steps": [["Base 1"]]'], "\0"),
+        ("queues that wait for each other are still drawn", split.replace("Needs: Base 1", "Needs: Queue B")
+         + "\n### Queue B: b\nNeeds: Queue A\n", 0, "Queue B: b", ['"Queue B": {"waits": ["Queue A"]'], "\0"),
         ("old slices have no queue to draw", TASKS, 1, "nothing to draw", None, None),
     ]:
         root, fdir = feature(tasks)
@@ -922,7 +931,29 @@ Needs: Base 1
         drawn = text is None if want_page is None else bool(text) and all(w in text for w in want_page) and no_page not in text
         tell("draw_plan.py", desc, code == want_code and want_text in out and drawn, f"exit {code}, page={text is not None}: {out}")
 
+    for desc, size, tasks, want_code in [
+        ("seven PRs in a Medium feature fail", "Medium", STACK, 1), ("seven PRs in a Large feature pass", "Large", STACK, 0),
+        ("three PRs in a Medium feature pass", "Medium", one, 0)]:
+        root, fdir = feature(tasks)
+        write_artifact(os.path.join(fdir, "spec.md"), STACK_SPEC.replace("{approval}", APPROVAL).replace("Large", size))
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root)
+        shutil.rmtree(root, ignore_errors=True)
+        tell("validate_tasks.py", desc, code == want_code and ("7 PRs make this feature Large" in out) == (want_code == 1),
+             f"exit {code}: {out}")
+
+    # Another queue's marks are in the plan before its code is in this branch.
+    marked = STACK.replace("- [ ] **PR6**", "- [x] **PR6**")
     products = "ok SHOP-01 stores products\nok SHOP-02 stores nothing\n"
+    for argv, want_code, want_frag in [
+        (["--closed"], 1, "SHOP-03: **no test names it**"),
+        (["--closed", "--queue", "queue a"], 0, "2 requirement(s) of the PRs checked off - 2 pass, 0 fail"),
+        (["--closed", "--queue", "Queue Z"], 2, "has no `### Queue Z:` heading"),
+        (["--queue", "Queue A"], 2, "--queue goes with --closed"),
+    ]:
+        root, _ = feature(marked, products)
+        code, out = run_script("check_proofs.py", FEATURE, "--root", root, *argv)
+        shutil.rmtree(root, ignore_errors=True)
+        tell("check_proofs.py", f"with another queue marked, {' '.join(argv)}", code == want_code and want_frag in out, f"exit {code}: {out}")
     for desc, tasks, results, want_code, want_frag in [
         ("--closed passes when each finished goal is proven", STACK, products, 0, "2 requirement(s) of the PRs checked off - 2 pass, 0 fail"),
         ("--closed fails a finished requirement no test names", STACK, "ok SHOP-01 stores products\n", 1, "SHOP-02: **no test names it**"),

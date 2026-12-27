@@ -9,15 +9,16 @@
 ## Base, queues, finish
 
 ```
-Base 1   PR1 <- PR2          what the queues share, one short queue per service
+Base 1   PR1 <- PR2          what queues stand on, one short queue per service or chain of services
 Base 2   PR3
-Queue A  PR4 <- PR5          one queue per sub-feature, each its own stack
-Queue B  PR6
+Queue A  PR4 <- PR5          one queue per sub-feature, each its own stack; needs Base 1 and Base 2
+Queue B  PR6                 needs only Base 2, so it does not wait for Base 1
 Finish   PR7                 switches the feature on, only when something needs it
 ```
 
 - **A queue waits only for the base,** never for another queue. When it needs something from one, move that part to the base or the finish, or join the two.
-- **Base queues wait for nothing**, so each goes to its own reviewer at the same time. A service gets one only when a queue needs something from it. The one exception is `Base 0`: a package of types that several services use merges before the other bases.
+- **A base may serve one queue only.** `Needs:` names the bases a queue really uses and no other, so an open base holds back only the queues that stand on it.
+- **Base queues wait for nothing**, so each goes to its own reviewer at the same time. A service gets one only when a queue needs something from it, and services that build on each other, such as a table and the service that reads it, share one. The one exception is `Base 0`: a package of types that several services use merges before the other bases.
 - **A base is an interface first.** Its literal shape stands in design.md, so a queue can be built against it before the base is merged. The queue's PRs merge after the bases they need.
 - **A PR is one idea in one service**, up to the repo's size, with its tests in it. The main branch works after every PR, on its own: what must not be live yet stays switched off until the finish.
 - **A queue merges as one stack:** its PRs are reviewed one by one, and go in together, in order. A queue holds as many PRs as its sub-feature needs.
@@ -75,19 +76,20 @@ Proof: browser captures/suspended.running.png
 Answer four questions, a line or two each:
 
 1. **What are the sub-features?** Each one is a queue.
-2. **What do they have in common?** That is the base: a table, a contract, a client, a type.
+2. **What do they have in common?** That is the base: a table, a contract, a client, a type. What one sub-feature alone needs from another service first is a base too, for that queue only.
 3. **Which services do they touch?** That divides the base, and says who reviews what.
 4. **Is this the most logical way to divide it?** Change the split until each answer is yes:
    - Can every queue move without waiting for another queue?
    - Can one person review each PR: one service, within the size limit?
    - Is every PR safe to merge alone?
+   - Is it fine that a queue is live as soon as it merges, before the check of the whole feature? If not, add a finish.
    - Does each split save time or divide the review? Join the ones that do neither.
 
 **Judge the size again** (SKILL.md, Auto-Sizing): the split shows how many PRs there are. More than three makes a Medium feature Large: tell the user, and write the design and get it approved before you go on.
 
-Write the answers under `## Split` and the queues as headings under `## PRs`, with their `Needs:` and no PR yet. **Draw it** (below), show the user the four answers and the drawing, then **stop, before you write any task**: a wrong split is cheap to fix here. When a base needs an interface design.md does not have, show its shape in the same message and add it there. Write the reply as `**Split agreed**: <YYYY-MM-DD> - user: "<their words>"`. When the split changes later, show it and ask again.
+Write the answers under `## Split` and the queues as headings under `## PRs`, with their `Needs:`, about how many PRs each will hold (`### Queue A: products (about 3 PRs)`), and no PR yet. **Draw it** (below), show the user the four answers and the drawing, then **stop, before you write any task**: a wrong split is cheap to fix here. When a base needs an interface design.md does not have, show its shape in the same message and add it there. Write the reply as `**Split agreed**: <YYYY-MM-DD> - user: "<their words>"`. When the split changes later, show it and ask again.
 
-**Draw it every time you show the plan**, here and at step 7: `python3 <skill-dir>/scripts/draw_plan.py <feature>` writes `pr-plan.html`, a page the user clicks through to see what can merge when, and prints the same as text.
+**Draw it every time you show the plan**, here and at step 7: `python3 <skill-dir>/scripts/draw_plan.py <feature>` writes `pr-plan.html`, a page where the user marks queues as merged and sees what that lets in, and prints the same as text.
 
 - With a tool that publishes a page the user can open, such as an artifact, publish that file as it is, private to the user, and give the link. After a change, draw again and update the same page, so the link stays.
 - Without one, or when it fails, show the text drawing. Never hold the stop back for the page.
@@ -143,25 +145,30 @@ Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of wo
 - [ ] **PR2** [e.g. read and save its rows]
   Service: [data service]; Lines: ~[90]
 
-### Queue A: [sub-feature]
-Needs: Base 1
+### Base 2: [what it gives]
 
-- [ ] **PR3** [what it does] - [FEAT]-01..03
+- [ ] **PR3** [e.g. the client]
+  Service: [service]; Lines: ~[60]
+
+### Queue A: [sub-feature]
+Needs: Base 1, Base 2
+
+- [ ] **PR4** [what it does] - [FEAT]-01..03
   Service: [service]; Lines: ~[180]
   Tasks: [task]; [task]
-- [ ] **PR4** [what it adds on top] - [FEAT]-04
+- [ ] **PR5** [what it adds on top] - [FEAT]-04
   Service: [service]; Lines: ~[90]
 
 ### Queue B: [sub-feature]
-Needs: Base 1
+Needs: Base 2
 
-- [ ] **PR5** [what it does] - [FEAT]-05
+- [ ] **PR6** [what it does] - [FEAT]-05
   Service: [service]; Lines: ~[120]
   Gate also runs: `[a regression file this PR changes]`
 
 ### Finish: [what it switches on - delete when nothing needs it]
 
-- [ ] **PR6** [Switch it on] - none: [the switch, once every queue is in]
+- [ ] **PR7** [Switch it on] - none: [the switch, once every queue is in]
   Service: [service]; Lines: ~[10]
 
 ## Checks

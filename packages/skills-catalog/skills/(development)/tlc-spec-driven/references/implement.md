@@ -55,7 +55,7 @@ The next open PR in tasks.md, in order, or the one the user names. A session tha
 - Start from the main branch once the bases it needs are merged. Before that, build on their branches, or against the interface in design.md when they are not there yet, and move onto the main branch when they merge.
 - An interface that has to change concerns the other queues too: stop, tell the user, and change design.md and the base before you go on.
 
-**The branch follows the repo.** Where the repo's docs stack PRs or name a tool for it, give each PR its own branch on top of the one before it in the queue, made that way. Where they say nothing, a queue is one branch with one commit per PR. Pushing or opening a PR still needs an explicit go-ahead.
+**Each PR gets its own branch,** on top of the one before it in the queue, so each is reviewed on its own. Make it the way the repo's docs say when they name a tool for it, and with plain git when they do not. Pushing or opening a PR still needs an explicit go-ahead.
 
 **When every queue is done,** the session that holds the plan brings them together at one `HEAD` - the main branch when they are merged, otherwise a local branch with all of them - builds the finish there, and goes on to step 9. The feature is switched on for users only after step 10 passes.
 
@@ -171,7 +171,7 @@ After the gate is green, close the PR record **before** creating the commit. Nev
 
 Each PR gets its own commit immediately after verification. Never put two PRs in one commit.
 
-**Checkpoint, with a `tasks.md`.** When this PR was the last one a user story of the spec waited for, run `python3 <skill-dir>/scripts/check_proofs.py <feature> --closed` before the next PR. It proves the requirements of every PR checked off so far. A red row is fixed now, while the next goal is not built on it yet, in a commit of its own on that PR's branch.
+**Checkpoint, with a `tasks.md`.** When this PR was the last one a user story of the spec waited for, run `python3 <skill-dir>/scripts/check_proofs.py <feature> --closed` before the next PR. It proves the requirements of every PR checked off so far. When queues are built in several sessions, add `--queue "Queue B"` with the name of yours: the code of the other queues is not in your branch. A red row is fixed now, while the next goal is not built on it yet, in a commit of its own on that PR's branch.
 
 **Longer than planned.** When a PR passes the limit while you build it, split it at the next clean point, and update the list and the estimates. A split inside the queue that adds no scope needs no new approval: tell the user.
 

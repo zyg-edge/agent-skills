@@ -30,7 +30,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 QUEUE_RE = re.compile(r"^###\s+(Base\s+\d+|Queue\s+[A-Z]|Finish)\b\s*:?\s*(.*)$", re.IGNORECASE)
-QUEUE_NAME_RE = re.compile(r"\b(Base\s+\d+|Queue\s+[A-Z]|Finish)\b", re.IGNORECASE)
+QUEUE_NAME_RE = re.compile(r"(Base\s+\d+|Queue\s+[A-Z]|Finish)", re.IGNORECASE)
 AGREED_RE = re.compile(
     r"^\**\s*Split agreed\s*\**\s*:\s*\**\s*\d{4}-\d{2}-\d{2}\b.*\buser\s*:\s*[\"\u201c][^\"\u201d]*\S[^\"\u201d]*[\"\u201d]",
     re.IGNORECASE)
@@ -68,6 +68,18 @@ def _queue_name(text):
     return " ".join(text.split()).title()
 
 
+def _needs(text):
+    """The names on a `Needs:` line, [] for `nothing`, None when it is empty or left as the template. What is
+    no queue name stays as written, so check_plan can refuse it instead of losing it."""
+    names = [n.strip(" .`*") for n in re.split(r",|;|&|\band\b", re.sub(r"\([^)]*\)", "", text), flags=re.IGNORECASE)]
+    names = [n for n in names if n]
+    if not names or names[0].startswith("["):
+        return None
+    if len(names) == 1 and re.fullmatch(r"nothing|none", names[0], re.IGNORECASE):
+        return []
+    return [_queue_name(n) if QUEUE_NAME_RE.fullmatch(n) else n for n in names]
+
+
 def read_plan(lines):
     """{id: {done, old, queue, closes, none, service, size}} in the order of the file, outside code blocks.
     `queue` is None for a PR under no queue heading; `service` and `size` are None when not written."""
@@ -80,7 +92,8 @@ def read_queues(lines):
 
 
 def _read(lines):
-    plan, queues, current, queue, in_fence = {}, {}, None, None, False
+    """(plan, queues, the PRs and queue headings listed twice): a second one would hide the first."""
+    plan, queues, twice, current, queue, in_fence = {}, {}, [], None, None, False
     for ln in (x.strip() for x in lines):
         if ln.startswith("```"):
             in_fence = not in_fence
@@ -90,12 +103,14 @@ def _read(lines):
         q = QUEUE_RE.match(ln)
         if q:
             queue, current = _queue_name(q.group(1)), None
+            twice += [queue] if queue in queues else []
             queues[queue] = {"title": q.group(2).strip(), "needs": None}
             continue
         item, heading = ITEM_RE.match(ln), HEADING_RE.match(ln)
         if item or heading:
             pid = (item.group(2) if item else heading.group(1)).upper()
             title = item.group(3) if item else ""
+            twice += [pid] if pid in plan else []
             current = plan[pid] = {
                 "done": bool(item and item.group(1) != " "), "old": pid.startswith("S"), "queue": queue,
                 "closes": ids_in(title), "none": bool(NONE_RE.search(title)), "service": None, "size": None}
@@ -104,9 +119,9 @@ def _read(lines):
             current = queue = None
             continue
         if current is None:
-            needs = _named("Needs", ln) if queue else None
-            if needs is not None:
-                queues[queue]["needs"] = [_queue_name(n) for n in QUEUE_NAME_RE.findall(needs)]
+            m = re.match(r"^\**Needs\**\s*:\s*\**(.*)$", ln, re.IGNORECASE) if queue else None
+            if m:
+                queues[queue]["needs"] = _needs(m.group(1))
             continue
         closes = CLOSES_RE.match(ln)
         if closes:
@@ -116,7 +131,7 @@ def _read(lines):
             current["service"] = service.strip("`* ")
         if size is not None and re.search(r"\d+", size):
             current["size"] = int(re.search(r"\d+", size).group())
-    return plan, queues
+    return plan, queues, twice
 
 
 def size_limit(lines):
@@ -130,11 +145,12 @@ def _kind(queue):
 
 def check_plan(lines):
     """(errors, warnings) for the queues, the PRs in them and their size. Old slices owe none of it."""
-    plan, queues = _read(lines)
+    plan, queues, twice = _read(lines)
     new = {pid: pr for pid, pr in plan.items() if not pr["old"]}
     if not new:
         return [], []
     errors, warnings, closers = [], [], {}
+    errors += [f"{name}: is listed twice - give each PR and each queue its own name" for name in dict.fromkeys(twice)]
     limit = size_limit(lines)
     if limit is None:
         errors.append("no `**PR size**:` line - write the repo's limit in lines and where it says so, or 200 when it "
@@ -154,7 +170,7 @@ def check_plan(lines):
         if not any(pr["queue"] == name for pr in new.values()):
             errors.append(f"{name}: has no PR - remove it")
         needs = q["needs"]
-        if _kind(name) == "Base" and needs:
+        if _kind(name) == "Base" and [n for n in needs or [] if n != "Base 0" or name == "Base 0"]:
             errors.append(f"{name}: needs {', '.join(needs)} - a base waits for nothing; put what depends on "
                           f"another base in the same base queue, or in the queue that uses it")
         if _kind(name) != "Queue":
@@ -162,8 +178,8 @@ def check_plan(lines):
         if needs is None and bases:
             errors.append(f"{name}: no `Needs:` line - name the bases it uses, or `Needs: nothing`")
         for other in needs or []:
-            if _kind(other) != "Base":
-                errors.append(f"{name}: needs {other}, and a queue waits only for the base - move the shared part to a "
+            if not re.fullmatch(r"Base \d+", other):
+                errors.append(f"{name}: needs `{other}`, and a queue waits only for the base - move the shared part to a "
                               f"base or to the finish, or join the two")
             elif other not in queues:
                 errors.append(f"{name}: needs {other}, which is not in the list")
@@ -194,6 +210,14 @@ def check_plan(lines):
             if first != pid:
                 errors.append(f"{pid}: {rid} is already on {first} - name a requirement only on the PR that finishes it")
     return errors, warnings
+
+
+def queue_scope(lines, queue):
+    """`queue` and the bases it stands on - what a session that builds it has in its code. None when unknown."""
+    queues, name = read_queues(lines), _queue_name(queue)
+    if name not in queues:
+        return None
+    return {name, "Base 0", *(queues[name]["needs"] or [])}
 
 
 def owes_reason(pr):
@@ -236,7 +260,7 @@ def goal_ends(lines, spec_lines):
 
 def describe(lines, spec_lines):
     """The queues as a drawing in text. Empty for old slices; a queue with no PR yet shows its title."""
-    plan, queues = _read(lines)
+    plan, queues, _ = _read(lines)
     if not queues or any(pr["old"] for pr in plan.values()):
         return []
     out = []

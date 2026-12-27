@@ -11,7 +11,9 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - a PR names no requirement ID and no `none: <why>`, or an ID the spec does not define
   ERROR  - a requirement of spec.md that no PR closes, or that two PRs close
   ERROR  - no `**Split agreed**:` line in the user's words, or no `**PR size**:` line
-  ERROR  - a queue that waits for another queue, a base that waits for anything, or one no queue needs
+  ERROR  - more than three PRs in a feature whose spec.md does not say Large or Complex
+  ERROR  - a PR or a queue listed twice
+  ERROR  - a queue that waits for anything but a base, a base that waits for anything, or one no queue needs
   ERROR  - a PR under no queue, or with no `Service:` or `Lines:`
   WARN   - a PR over the `**PR size**:` limit, or one that changes more than one service
   ERROR  - a spec `## Must never` row with no mechanism row in design.md `## Must never`
@@ -50,8 +52,9 @@ sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
 from pr_plan import check_plan, describe, id_key, owes_reason, read_plan
-from validate_spec import check as check_spec, owed_files
+from validate_spec import check as check_spec, owed_files, size_of
 
+LARGE_ABOVE = 3  # PRs in the base, the queues and the finish together (SKILL.md, Auto-Sizing)
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
 PROOF_RE = re.compile(r"^\**\s*Proof\s*\**\s*:\s*(.+)$", re.IGNORECASE)
 BUILD_RE = re.compile(r"^\**\s*Build\s*\**\s*:\s*(.+)$", re.IGNORECASE)
@@ -176,7 +179,13 @@ def check(tasks_path):
     spec_ids = []
     if os.path.isfile(spec):
         with open(spec, encoding="utf-8", errors="replace") as f:
-            spec_ids = requirement_ids([ln.strip() for ln in f.read().splitlines()])
+            spec_lines = f.read().splitlines()
+        spec_ids = requirement_ids([ln.strip() for ln in spec_lines])
+        # The size decides whether the user approves a design, so the plan's own count has the last word.
+        prs = sum(1 for pr in plan.values() if not pr["old"])
+        if prs > LARGE_ABOVE and size_of(spec_lines) in ("small", "medium"):
+            errors.append(f"{prs} PRs make this feature Large, and spec.md says {size_of(spec_lines).capitalize()} - tell the "
+                          f"user, change the `**Size**:` line, and get the design approved before the tasks")
     known = {id_key(r) for r in spec_ids}
     closed = set()
     for pid, pr in plan.items():

@@ -176,7 +176,7 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
 | `tasks.md` with no `**Split agreed**:` line (one with slices owes none) | show the split and stop |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
-| the last PR checked off finishes a user story, and another PR of your queue is open | the checkpoint: `check_proofs.py <feature> --closed`, then Execute the open PR |
+| the last PR checked off finishes a user story, and another PR of your queue is open | the checkpoint (implement.md step 7), then Execute the open PR |
 | an open PR in your queue | Execute it; one whose commit is on the branch is done - mark it |
 | your queue done, another one open | write your marks back (implement.md step 1), and tell the user which queues are still open |
 | every queue done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
