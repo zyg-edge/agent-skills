@@ -4,7 +4,7 @@ description: Feature planning and implementation with 4 adaptive phases (Specify
 license: CC-BY-4.0
 metadata:
   author: Felipe Rodrigues - github.com/felipfr
-  version: 5.5.1
+  version: 5.6.0
 ---
 
 # Tech Lead's Club - Spec-Driven Development
@@ -87,7 +87,7 @@ Skip a script only when no code-execution tool is available; then make the same 
 ├── lessons.json        # Canonical lessons state (machine-owned)
 └── features/
     └── [feature]/
-        ├── spec.md          # Size, Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
+        ├── spec.md          # Size, For you (what the user reads), Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
         ├── design.md        # Today and after for each level that changes, what it means for the existing parts, components, and the mechanism behind each Must never row (only for Large/Complex)

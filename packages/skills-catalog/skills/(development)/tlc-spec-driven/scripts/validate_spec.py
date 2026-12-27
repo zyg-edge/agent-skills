@@ -18,6 +18,9 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - a binding source and no `## Differences from the source`, or a row not confirmed under an
            active AD-NNN in .specs/STATE.md
   ERROR  - no `**Size**: <Small|Medium|Large|Complex> - <reason>` line, or one in another shape
+  ERROR  - before the approval: no `## For you` as the first section, or one of its four lines missing or empty
+  WARN   - `## For you` is longer than a reader takes in at a glance
+  WARN   - the spec is longer than its size calls for (`## Answers` not counted)
   WARN   - an AC has SHALL but no recognizable EARS lead keyword
   WARN   - template placeholder rows are still present (spec not filled in)
   WARN   - open questions are not explicitly resolved
@@ -64,6 +67,11 @@ REQUIRED_SECTIONS = [
     "Answers",
     "User Stories",
 ]
+
+FOR_YOU = ["What changes", "You decide", "Picked for you", "Must never happen"]
+FOR_YOU_WORDS = 200
+# Words a spec may hold before it is worth cutting. A judgement, not a measurement: tune it with real specs.
+SPEC_WORDS = {"small": 1000, "medium": 1000, "large": 2500, "complex": 4000}
 
 ID_RE = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 PLACEHOLDER_RE = re.compile(r"^\s*\[.+\]\s*$")
@@ -198,6 +206,49 @@ def check_size(lines):
     return [f"the size reads '{text[:40]}' - write {SIZE_SHAPE}"]
 
 
+def is_approved(lines):
+    return any(re.match(r"^\**\s*Approved\s*\**\s*:", ln.strip(), re.IGNORECASE)
+               and re.search(r"\d{4}-\d{2}-\d{2}", ln) for ln in lines)
+
+
+def check_for_you(lines):
+    """The block the user reads before approving. A spec approved without one is left as it is."""
+    b = section_bounds(lines, "For you")
+    if b is None:
+        return ([] if is_approved(lines) else
+                ["no `## For you` section - open the spec with the few lines the user has to read"]), []
+    errors = []
+    if any(re.match(r"^##\s+\S", ln) for ln in lines[:b[0] - 1]):
+        errors.append("`## For you` is not the first section - the user reads it before anything else")
+    # Each line starts with its bold label; what follows, up to the next label, belongs to it.
+    said, label = {}, None
+    for ln in lines[b[0]:b[1]]:
+        m = re.match(r"^\s*[-*]?\s*\*\*([^*]+?):?\*\*\s*:?\s*(.*)$", ln)
+        name = next((x for x in FOR_YOU if m and x.lower() == m.group(1).strip().lower()), None)
+        if name:
+            label, ln = name, m.group(2)
+        if label:
+            said[label] = (said.get(label, "") + " " + ln.strip()).strip()
+    for name in FOR_YOU:
+        text = re.sub(r"\s*-{3,}$", "", said.get(name, ""))
+        if not text or PLACEHOLDER_RE.match(text):
+            errors.append(f"`## For you` has no `**{name}**:` line, or an empty one - write `nothing` when there is nothing")
+    words = len(" ".join(lines[b[0]:b[1]]).split())
+    return errors, ([f"`## For you` is {words} words, over {FOR_YOU_WORDS} - keep what the user has to know or decide, "
+                     "and leave the detail to the sections below"] if words > FOR_YOU_WORDS else [])
+
+
+def check_length(lines):
+    """A long spec is approved unread. The user's own words, in `## Answers`, are never cut, so they do not count."""
+    limit = SPEC_WORDS.get(size_of(lines))
+    b = section_bounds(lines, "Answers")
+    words = len(" ".join(lines[:b[0]] + lines[b[1]:] if b else lines).split())
+    if not limit or words <= limit:
+        return []
+    return [f"the spec is {words} words without `## Answers`, over {limit} for {size_of(lines).capitalize()} - cut what is "
+            "said twice, what design.md will say and what no test needs; never a criterion or a rule to fit"]
+
+
 def owed_files(fdir, names):
     """An error for each of `names` that a Large or Complex feature owes the user and has not written, or
     for a size that is missing or that nobody can read. Each stop hangs on its file, so a file never
@@ -235,6 +286,9 @@ def check(spec_path):
         if section_bounds(lines, name) is None:
             errors.append(f"missing required section: ## {name}")
     errors += check_size(lines)
+    missing, long = check_for_you(lines)
+    errors += missing
+    warnings += long + check_length(lines)
 
     # 2. Acceptance criteria are EARS-shaped (have a SHALL) and each starts with its own ID.
     in_ac = False
@@ -299,8 +353,7 @@ def check(spec_path):
         elif not re.search(r"open questions.*:\s*none", oq_clean):
             warnings.append("open questions do not read as resolved ('Open questions: none')")
         # An n row is a question not yet asked; none survives the approval.
-        approved = any(re.match(r"^\**\s*Approved\s*\**\s*:", ln.strip(), re.IGNORECASE)
-                       and re.search(r"\d{4}-\d{2}-\d{2}", ln) for ln in lines)
+        approved = is_approved(lines)
         for r in data:
             cells = split_row(r)
             if len(cells) < 4 or not cells[0] or PLACEHOLDER_RE.match(cells[0]):

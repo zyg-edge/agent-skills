@@ -1892,6 +1892,13 @@ SPEC = """# Billing Specification
 {approval}
 **Size**: Medium - one rule and its test
 
+## For you
+
+- **What changes**: a failed charge suspends the subscription.
+- **You decide**: nothing.
+- **Picked for you**: a replayed delivery suspends once.
+- **Must never happen**: an account stays active after a failed charge.
+
 ## Problem Statement
 
 A failed charge leaves the account active.
@@ -2078,6 +2085,30 @@ def run_spec_tooling():
         "size-long-dash": ("SIZE-02 a size with a long dash passes", "**Size**: Large \u2014 three parts", 0, "0 error"),
         "size-any-case": ("SIZE-02 a size in any case passes", "**size**: large - three parts", 0, "0 error"),
     }
+    head, rest = SPEC.split("## For you\n", 1)
+    block, rest = rest.split("## Problem Statement\n", 1)
+    block, problem = "## For you\n" + block, "## Problem Statement\n"
+    decide = "- **You decide**: nothing.\n"
+    filler = lambda n: "word " * n + "\n\n"
+    long_reply = '- Q1 replayed delivery: "' + "word " * 1200 + '" - criteria BILL-01'
+    blocks = {  # key: (what it shows, old text, new text, exit code, message, fields)
+        "fy-none": ("a spec with no For you block fails", block, "", 1, "no `## For you` section", plain),
+        "fy-old": ("a spec approved before the block existed still passes", block, "", 0, "0 error(s), 0 warning", dict(plain, approval=approved)),
+        "fy-late": ("a For you block that is not first fails", block + problem, problem + "\nLate.\n\n" + block, 1, "not the first section", plain),
+        "fy-line": ("a For you block with a line missing fails", decide, "", 1, "no `**You decide**:` line", plain),
+        "fy-empty": ("a For you line left empty fails", decide, "- **You decide**:\n", 1, "no `**You decide**:` line", plain),
+        "fy-last-empty": ("an empty last line is not filled by the --- below it", "- **Must never happen**: an account stays active after a failed charge.\n",
+                          "- **Must never happen**:\n\n---\n", 1, "no `**Must never happen**:` line", plain),
+        "fy-hole": ("a For you line left as the template fails", decide, "- **You decide**: [each question]\n", 1, "no `**You decide**:` line", plain),
+        "fy-list": ("a For you line with its items under it passes", decide,
+                    "- **You decide**:\n  1. Suspend at once, or after a retry? I recommend at once.\n", 0, "0 error(s), 0 warning", plain),
+        "fy-long": ("a long For you block warns", decide, "- **You decide**: " + filler(210), 0, "`## For you` is 2", plain),
+        "len-over": ("a Medium spec over its length warns", "A failed charge leaves the account active.\n", filler(1000), 0, "over 1000 for Medium", plain),
+        "len-large": ("the same length is fine for Large", SIZE + "\n\n" + block + problem,
+                      "**Size**: Large - five PRs\n\n" + block + problem + filler(1000), 0, "0 error(s), 0 warning", plain),
+        "len-reply": ("the user's own words do not count", "", "", 0, "0 error(s), 0 warning", dict(plain, answers=long_reply)),
+    }
+    cases += [(desc, fields, code, msg, key) for key, (desc, _, _, code, msg, fields) in blocks.items()]
     rule = '- Q1 replayed delivery: "Suspend once." - criteria BILL-01\n\n---'
     cases.append(("TEXT-06 the template's --- line after Answers is not read as an answer", dict(plain, answers=rule), 0, "0 error"))
     cases.append(("TEXT-06 an unquoted answer above the --- line still fails",
@@ -2098,8 +2129,10 @@ def run_spec_tooling():
                      "eb-empty": (EB, ""),
                      "eb-none": (EB, "\nNone - no third party is called\n")}
             edits.update({key: (SIZE, line) for key, (_, line, _, _) in sizes.items()})
+            edits.update({key: (old, new) for key, (_, old, new, *_) in blocks.items()})
             if drop and drop[0] in edits:
                 old, new = edits[drop[0]]
+                assert old in text, f"{desc}: the test spec no longer holds what this case edits"
                 text = text.replace(old, new, 1)
             elif drop == ["noid"]:
                 text = text.replace("**BILL-01** ", "", 1)
