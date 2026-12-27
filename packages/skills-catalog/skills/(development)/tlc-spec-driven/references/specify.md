@@ -107,8 +107,8 @@ Large and Complex go through all four checks. Medium resolves the obvious ambigu
 **Run the script:** `python3 <skill-dir>/scripts/validate_spec.py <spec-path-or-feature>` checks:
 
 - the size and its reason, and the required sections
-- `## For you` first, with its four lines filled (a spec approved before it existed owes none), and a warning when it passes 200 words
-- the length: a warning over 1,000 words for Medium, 2,500 for Large, 4,000 for Complex, with `## Answers` not counted
+- `## For you` first, with its four lines filled and no `nothing` where a question is open or a `Must never` row exists (a spec approved before the block existed owes none), and a warning when it passes 200 words
+- the length: a warning over 1,500 words for Medium, 2,500 for Large, 4,000 for Complex, with `## Answers` not counted
 - criteria in an EARS pattern, each starting with a well-formed requirement ID
 - each `## Must never` row proven by a criterion, each `## External behavior` row verified (an `assumed` one blocks)
 - assumptions filled, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried by criteria
