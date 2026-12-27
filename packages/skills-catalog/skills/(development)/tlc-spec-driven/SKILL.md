@@ -4,7 +4,7 @@ description: Feature planning and implementation with 4 adaptive phases (Specify
 license: CC-BY-4.0
 metadata:
   author: Felipe Rodrigues - github.com/felipfr
-  version: 5.2.0
+  version: 5.3.0
 ---
 
 # Tech Lead's Club - Spec-Driven Development
@@ -42,11 +42,11 @@ Plan and implement features with precision. Thin vertical slices. Right tools. Z
 | When | Command |
 | --- | --- |
 | Before presenting the spec | `validate_spec.py <feature>` - the size and its reason, EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
-| Before presenting the tasks | `validate_tasks.py <feature>` - the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, each slice names the IDs it closes, every requirement closed by a slice, `Slice gate`, `Run` and `**Build**:` lines, a proof on each optional check |
+| Before presenting the tasks | `validate_tasks.py <feature>` - a design.md when the size is Large or Complex, the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, each slice names the IDs it closes, every requirement closed by a slice, `Slice gate`, `Run` and `**Build**:` lines, a proof on each optional check |
 | Before the first slice | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: `spec.md` then owes the `**Build**:` line. Small has no `spec.md` and skips it |
 | Before each commit | `check_commit.py --message "<msg>"` - the message, and no test deleted, skipped, suppressed or with assertions lost against `HEAD`; it also prints what follows the last slice |
 | After the last slice, and after the fix | `check_proofs.py <feature>` - one row per requirement, writes `proofs.md` |
-| Before declaring the feature done | `validate_verification.py <feature>` - proofs green at the last code commit (only `.specs/` files other than spec.md and tasks.md may change after it), clean tree, findings closed (a commit, or the user's words), pictures judged in round 1 or 2 (a row the user accepted passes), walk logged, every approval written |
+| Before declaring the feature done | `validate_verification.py <feature>` - proofs green at the last code commit (only `.specs/` files other than spec.md and tasks.md may change after it), clean tree, findings closed (a commit, or the user's words), a Large or Complex feature has its design.md and tasks.md, pictures judged in round 1 or 2 (a row the user accepted passes), walk logged, every approval written |
 | After editing a script or a template | `selftest.py` |
 
 Skip a script only when no code-execution tool is available; then perform the same checks by reading the artifact.
@@ -63,14 +63,16 @@ Skip a script only when no code-execution tool is available; then perform the sa
 | ----------- | ------------------------ | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
 | **Small**   | ≤3 files, one sentence   | One-liner spec (inline)                                 | Skip                                            | Skip                          | Implement + verify inline                             |
 | **Medium**  | Clear feature, ≤3 slices | Spec (brief)                                            | Skip - design inline                            | Skip - slices implicit        | Implement + verify                                    |
-| **Large**   | Multi-component feature  | Full spec + requirement IDs                             | Architecture + components                       | Slices + checks               | Implement + verify per slice                          |
+| **Large**   | More than 3 slices       | Full spec + requirement IDs                             | Today and after, per level + components         | Slices + checks               | Implement + verify per slice                          |
 | **Complex** | Ambiguity, new domain    | Full spec + [discuss gray areas](references/discuss.md) | [Research](references/design.md) + architecture | Slices + checks               | Implement + [interactive UAT](references/validate.md) |
 
 **Rules:**
 
+- **The number of slices separates Medium from Large**, not the number of components: three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 slices, <why>`
 - **Specify and Execute are always required** - you always need to know WHAT and DO it
-- **Design is skipped** when the change is straightforward (no architectural decisions, no new patterns)
-- **Tasks is skipped** when there are ≤3 obvious slices (they become implicit in Execute); the `Run` and `**Build**:` lines then go at the end of `spec.md`
+- **Large and Complex always have a design.md and a tasks.md**: `validate_tasks.py` refuses them without, because each stop hangs on its file
+- **Design is skipped** for Small, and for Medium when the change is straightforward (no architectural decisions, no new patterns)
+- **Tasks is skipped** for Small, and for Medium when there are ≤3 obvious slices (they become implicit in Execute); the `Run` and `**Build**:` lines then go at the end of `spec.md`
 - **Discuss is triggered within Specify** when the agent detects gray areas that need user input, or when the feature has any implicit-requirement dimension present (persistence/state, external calls, auth, payments, concurrency, state transitions)
 - **Interactive UAT is triggered within Execute** only for user-facing features with complex behavior
 
@@ -81,7 +83,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 - **When it changes,** tell the user the new size, why it changed and which stops that adds or drops, and update the `**Size**:` line in the same turn.
 - **When it gets smaller,** ask the user before you drop a stop, and keep the stop until they agree.
 
-**Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the slices inline (see [implement.md](references/implement.md)). If that listing reveals more than three slices, STOP and create a formal `tasks.md` - the Tasks phase was wrongly skipped.
+**Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the slices inline (see [implement.md](references/implement.md)). If that listing reveals more than three slices, STOP: the feature is Large, so tell the user, and write the `design.md` and the `tasks.md` it owes.
 
 ## .specs Structure
 
@@ -95,7 +97,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
         ├── spec.md          # Size, Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
-        ├── design.md        # Architecture & components, and the mechanism behind each Must never row (only for Large/Complex)
+        ├── design.md        # Today and after for each level that changes, what it means for the existing parts, components, and the mechanism behind each Must never row (only for Large/Complex)
         ├── review.md        # the cold reviewer's findings, each resolved
         ├── tasks.md         # Gate, Run and Build lines; one line per slice with the IDs it closes; ## Handoff
         ├── proofs.md        # written by check_proofs.py: every proof at HEAD, and each run's output

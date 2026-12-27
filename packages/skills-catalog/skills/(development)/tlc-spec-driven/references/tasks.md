@@ -2,7 +2,7 @@
 
 **Goal**: Break the feature into vertical slices. Each slice delivers one or more requirements end to end - route, rule, data, tests, screen - and ends with its gate and one commit. Each requirement is proven by a test named after its ID.
 
-**Skip this phase when:** There are ≤3 obvious steps. In that case, the slices are implicit - go straight to Execute and list them inline in your implementation plan.
+**Skip this phase when:** The size is not Large or Complex and there are ≤3 obvious slices. In that case, the slices are implicit - go straight to Execute and list them inline in your implementation plan.
 
 **Write each fact once.** tasks.md holds what no other file holds: the order of the slices, the files each touches, the gate commands and the live `## Handoff`. What a requirement means lives in spec.md, how it is built in design.md, how the repo tests in `.specs/STATE.md`. A slice names the IDs it closes; it does not restate them.
 

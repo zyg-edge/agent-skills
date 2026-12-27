@@ -20,6 +20,8 @@ What it checks (heuristic markdown inspection, not a full parser):
            `Run <name>:` line or no expected line after `|`
   ERROR  - with --execute: spec.md still holds a Confirmed n assumption after its approval
   ERROR  - design.md has no `**Approved**: <date> - user: "<their words>"`; with --execute, spec.md and tasks.md too
+  ERROR  - spec.md says `**Size**: Large` or `Complex` and there is no design.md; with --execute, no tasks.md either
+  ERROR  - spec.md has no `**Size**:` line, or one this script cannot read, which could hide a Large feature
   ERROR  - with --execute and no tasks.md: spec.md has no `**Build**:` line
   ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first slice
 
@@ -43,6 +45,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
+from validate_spec import check as check_spec, owed_files
 
 REQUIRED_SECTIONS = ["Slices"]
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
@@ -441,6 +444,7 @@ def main(argv=None):
     e, w = check_review(fdir)
     errors += e
     warnings += w
+    errors += owed_files(fdir, ("design.md", "tasks.md") if args.execute else ("design.md",))
     for name in unapproved(fdir):
         if args.execute or name == "design.md":
             before = "Execute starts" if args.execute else "Tasks starts"
@@ -450,7 +454,6 @@ def main(argv=None):
     if args.execute:
         spec = os.path.join(fdir, "spec.md")
         if os.path.isfile(spec):
-            from validate_spec import check as check_spec
             errors += [e for e in check_spec(spec)[0] if "never asked" in e]
         if not tasks_path and not names_build(spec):
             errors.append("spec.md has no `**Build**:` line - with no tasks.md it names the repo's build, type check, lint "

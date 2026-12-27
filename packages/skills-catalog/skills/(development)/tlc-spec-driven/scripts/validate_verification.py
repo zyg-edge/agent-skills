@@ -20,6 +20,7 @@ What it checks:
   ERROR  - a browser proof that names no `.running.png`, or one that is not on disk
   ERROR  - a `walk` proof and no `**Walked:**` line in the Handoff
   ERROR  - screens.md with no `**Round**:` line, or a round past 2
+  ERROR  - spec.md says Large or Complex and design.md or tasks.md is missing, or its size is missing or cannot be read
   ERROR  - spec.md, design.md or tasks.md with no `**Approved**: <date> - user: "<their words>"` line
   WARN   - the report says self-verified (author == verifier: a degraded gate)
   WARN   - verification.md's git history names its `**Proofs**` at more than one commit: a second
@@ -42,6 +43,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import _section, checks_file, plan_file, plan_owes_pictures, requirement_ids, unapproved
+from validate_spec import owed_files
 
 PROOF_RE = re.compile(r"^\**\s*Proof\s*\**\s*:\s*(.+)$", re.IGNORECASE)
 RUNNING_SUFFIX = ".running.png"
@@ -420,6 +422,7 @@ def _check_feature(fdir, name):
         errors += _screens_verdicts(fdir, name)
         errors += _screen_evidence(fdir, plan, name)
     errors += _walk_logged(checks_lines, name, os.path.basename(cpath))
+    errors += [f"{name}: {e}" for e in owed_files(fdir, ("design.md", "tasks.md"))]
     for doc in unapproved(fdir):
         errors.append(
             f"{name}: {doc} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - the spec, "

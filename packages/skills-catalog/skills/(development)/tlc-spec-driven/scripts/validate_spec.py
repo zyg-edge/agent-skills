@@ -167,8 +167,8 @@ def classify_ears(text):
     return (True, "warn: SHALL present but no EARS lead keyword")
 
 
-def check_size(lines):
-    """The size decides which stops the user gets, so the spec names it and says why."""
+def size_line(lines):
+    """What the first `**Size**:` line outside code blocks says, or None when there is none."""
     in_fence = False
     for ln in lines:
         if ln.strip().startswith("```"):
@@ -176,11 +176,44 @@ def check_size(lines):
             continue
         m = None if in_fence else SIZE_LINE_RE.match(ln.strip())
         if m:
-            size = SIZE_RE.match(m.group(1).strip())
-            if size and not re.match(r"^(\[.+\]|<.+>)$", size.group(2)):
-                return []
-            return [f"the size reads '{m.group(1).strip()[:40]}' - write {SIZE_SHAPE}"]
-    return [f"the spec names no size - write {SIZE_SHAPE} under the approval line"]
+            return m.group(1).strip()
+    return None
+
+
+def size_of(lines):
+    """`large` for `**Size**: Large - <reason>`; None with no size line, or one in another shape."""
+    size = SIZE_RE.match(size_line(lines) or "")
+    return size.group(1).lower() if size else None
+
+
+def check_size(lines):
+    """The size decides which stops the user gets, so the spec names it and says why."""
+    text = size_line(lines)
+    if text is None:
+        return [f"the spec names no size - write {SIZE_SHAPE} under the approval line"]
+    size = SIZE_RE.match(text)
+    if size and not re.match(r"^(\[.+\]|<.+>)$", size.group(2)):
+        return []
+    return [f"the size reads '{text[:40]}' - write {SIZE_SHAPE}"]
+
+
+def owed_files(fdir, names):
+    """An error for each of `names` that a Large or Complex feature owes the user and has not written, or
+    for a size that is missing or that nobody can read. Each stop hangs on its file, so a file never
+    written would skip its stop in silence. A Small feature has no spec.md and owes nothing."""
+    spec = os.path.join(fdir, "spec.md")
+    if not os.path.isfile(spec):
+        return []
+    with open(spec, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    if check_size(lines):
+        return [f"spec.md: {e}" for e in check_size(lines)]
+    size = size_of(lines)
+    if size not in ("large", "complex"):
+        return []
+    return [f"spec.md says the size is {size.capitalize()} and there is no {name} - write it and stop for the user's "
+            f"approval; when the feature turned out smaller, ask the user before you change the size"
+            for name in names if not os.path.isfile(os.path.join(fdir, name))]
 
 
 def check(spec_path):
