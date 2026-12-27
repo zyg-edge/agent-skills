@@ -1,15 +1,27 @@
 """
-pr_plan.py - the PRs of a tasks.md, read the same way by every script.
+pr_plan.py - the queues and PRs of a tasks.md, read the same way by every script.
 
-A feature is one stack of PRs, listed in the order they are built:
+A feature is built as queues that move at the same time. Each queue is one stack: a PR sits on the
+one listed before it.
 
+    ### Base 1: storage
+    - [ ] **PR1** Add the table
+      Service: database; Lines: ~40
+
+    ### Queue A: read the products
+    Needs: Base 1
     - [ ] **PR2** Read the product data - EXT-01..03
-      Needs: PR1; Lines: ~180; Ships with: PR3 - <why>
-      Tasks: parse the product page; map the fields; store them
+      Service: reader; Lines: ~180
 
-The IDs on the first line are the requirements that PR finishes; `none: <why>` stands there when it
-finishes none. `Needs` are the lines between the PRs. A tasks.md written before 5.4 lists slices
-(`**S1**`, or a `### S1:` heading with a `**Closes**:` field) and is read as it is.
+    ### Finish: switch it on
+    - [ ] **PR3** Turn the reader on - none: the switch, once every queue is in
+      Service: reader; Lines: ~10
+
+A base queue holds what the queues share and waits for nothing, except that `Base 0`, a package of
+types several services use, merges before the other bases. A queue waits only for bases. The IDs on a
+PR's line are the requirements it finishes; outside the base, `none: <why>` stands there when it
+finishes none. A tasks.md written before 5.4 lists slices (`**S1**`, or a `### S1:` heading with a
+`**Closes**:` field) and is read as it is.
 """
 
 import re
@@ -17,6 +29,11 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
+QUEUE_RE = re.compile(r"^###\s+(Base\s+\d+|Queue\s+[A-Z]|Finish)\b\s*:?\s*(.*)$", re.IGNORECASE)
+QUEUE_NAME_RE = re.compile(r"\b(Base\s+\d+|Queue\s+[A-Z]|Finish)\b", re.IGNORECASE)
+AGREED_RE = re.compile(
+    r"^\**\s*Split agreed\s*\**\s*:\s*\**\s*\d{4}-\d{2}-\d{2}\b.*\buser\s*:\s*[\"\u201c][^\"\u201d]*\S[^\"\u201d]*[\"\u201d]",
+    re.IGNORECASE)
 ITEM_RE = re.compile(r"^-\s*\[([ xX])\]\s*\**\s*((?:PR|S)\d+)\b\**\s*(.*)$")
 HEADING_RE = re.compile(r"^#{2,4}\s+(S\d+)\s*:", re.IGNORECASE)
 CLOSES_RE = re.compile(r"^\*{0,2}closes\*{0,2}\s*:\s*(.*)$", re.IGNORECASE)
@@ -47,42 +64,59 @@ def _named(field, text):
     return m.group(1).strip() if m else None
 
 
+def _queue_name(text):
+    return " ".join(text.split()).title()
+
+
 def read_plan(lines):
-    """{id: {done, old, closes, none, needs, ships_with, size}} in the order of the file, outside code blocks.
-    `needs` is None when the PR has no `Needs:`; `size` is None when it has no `Lines:`."""
-    plan, current, in_fence = {}, None, False
+    """{id: {done, old, queue, closes, none, service, size}} in the order of the file, outside code blocks.
+    `queue` is None for a PR under no queue heading; `service` and `size` are None when not written."""
+    return _read(lines)[0]
+
+
+def read_queues(lines):
+    """{name: {title, needs}} for each `###` queue heading; `needs` is None with no `Needs:` line."""
+    return _read(lines)[1]
+
+
+def _read(lines):
+    plan, queues, current, queue, in_fence = {}, {}, None, None, False
     for ln in (x.strip() for x in lines):
         if ln.startswith("```"):
             in_fence = not in_fence
             continue
         if in_fence:
             continue
+        q = QUEUE_RE.match(ln)
+        if q:
+            queue, current = _queue_name(q.group(1)), None
+            queues[queue] = {"title": q.group(2).strip(), "needs": None}
+            continue
         item, heading = ITEM_RE.match(ln), HEADING_RE.match(ln)
         if item or heading:
             pid = (item.group(2) if item else heading.group(1)).upper()
             title = item.group(3) if item else ""
             current = plan[pid] = {
-                "done": bool(item and item.group(1) != " "), "old": pid.startswith("S"), "closes": ids_in(title),
-                "none": bool(NONE_RE.search(title)), "needs": None, "ships_with": [], "size": None}
+                "done": bool(item and item.group(1) != " "), "old": pid.startswith("S"), "queue": queue,
+                "closes": ids_in(title), "none": bool(NONE_RE.search(title)), "service": None, "size": None}
+            continue
+        if re.match(r"^#{1,3}\s", ln):
+            current = queue = None
             continue
         if current is None:
-            continue
-        if re.match(r"^#{1,2}\s", ln):
-            current = None
+            needs = _named("Needs", ln) if queue else None
+            if needs is not None:
+                queues[queue]["needs"] = [_queue_name(n) for n in QUEUE_NAME_RE.findall(needs)]
             continue
         closes = CLOSES_RE.match(ln)
         if closes:
             current["closes"] += ids_in(closes.group(1))
-        needs, ships, size = _named("Needs", ln), _named("Ships with", ln), _named("Lines", ln)
-        if needs is not None and current["needs"] is None:
-            current["needs"] = re.findall(r"\bPR\d+\b", needs)
-            if not current["needs"] and not re.match(r"(nothing|none)\b", needs, re.IGNORECASE):
-                current["needs"] = None
-        if ships is not None:
-            current["ships_with"] = re.findall(r"\bPR\d+\b", ships)
+        service, size = _named("Service", ln), _named("Lines", ln)
+        if service and not service.startswith("["):
+            current["service"] = service.strip("`* ")
         if size is not None and re.search(r"\d+", size):
             current["size"] = int(re.search(r"\d+", size).group())
-    return plan
+    return plan, queues
 
 
 def size_limit(lines):
@@ -90,43 +124,81 @@ def size_limit(lines):
     return next((int(m.group(1)) for m in (SIZE_LIMIT_RE.match(ln.strip()) for ln in lines) if m), None)
 
 
-def check_plan(plan, limit):
-    """(errors, warnings) for the lines between the PRs and their size. Old slices owe neither."""
-    errors, warnings, seen, closers = [], [], [], {}
+def _kind(queue):
+    return queue.split()[0]  # Base, Queue or Finish
+
+
+def check_plan(lines):
+    """(errors, warnings) for the queues, the PRs in them and their size. Old slices owe none of it."""
+    plan, queues = _read(lines)
     new = {pid: pr for pid, pr in plan.items() if not pr["old"]}
-    if new and limit is None:
+    if not new:
+        return [], []
+    errors, warnings, closers = [], [], {}
+    limit = size_limit(lines)
+    if limit is None:
         errors.append("no `**PR size**:` line - write the repo's limit in lines and where it says so, or 200 when it "
                       "names none")
+    if not any(AGREED_RE.match(ln.strip()) for ln in lines):
+        errors.append("no `**Split agreed**: <YYYY-MM-DD> - user: \"<their words>\"` line - show the user the four "
+                      "answers and the queues, and stop; never write the agreement yourself")
+
+    bases = [q for q in queues if _kind(q) == "Base"]
+    rank = {"Base": 0, "Queue": 1, "Finish": 2}
+    kinds = [rank[_kind(q)] for q in queues]
+    if kinds != sorted(kinds):
+        errors.append("the queues are out of order - list the bases first, then the queues, then the finish")
+    if queues and not any(_kind(q) == "Queue" for q in queues):
+        errors.append("no `### Queue A: <sub-feature>` heading - a feature has at least one queue")
+    for name, q in queues.items():
+        if not any(pr["queue"] == name for pr in new.values()):
+            errors.append(f"{name}: has no PR - remove it")
+        needs = q["needs"]
+        if _kind(name) == "Base" and needs:
+            errors.append(f"{name}: needs {', '.join(needs)} - a base waits for nothing; put what depends on "
+                          f"another base in the same base queue, or in the queue that uses it")
+        if _kind(name) != "Queue":
+            continue
+        if needs is None and bases:
+            errors.append(f"{name}: no `Needs:` line - name the bases it uses, or `Needs: nothing`")
+        for other in needs or []:
+            if _kind(other) != "Base":
+                errors.append(f"{name}: needs {other}, and a queue waits only for the base - move the shared part to a "
+                              f"base or to the finish, or join the two")
+            elif other not in queues:
+                errors.append(f"{name}: needs {other}, which is not in the list")
+    used = {n for q in queues.values() for n in q["needs"] or []}
+    for name in bases:
+        if name not in used and name != "Base 0":
+            errors.append(f"{name}: no queue needs it - move its PRs to the queue that uses them")
+
+    owner = {}
     for pid, pr in new.items():
-        if pr["needs"] is None:
-            errors.append(f"{pid}: no `Needs:` - name the PRs it cannot work without, or `Needs: nothing`")
-        for other in pr["needs"] or []:
-            if other not in plan:
-                errors.append(f"{pid}: needs {other}, which is not in the list")
-            elif other not in seen:
-                errors.append(f"{pid}: needs {other}, which does not come before it - put {other} first")
-        for other in pr["ships_with"]:
-            if other not in plan or other == pid:
-                errors.append(f"{pid}: ships with {other}, which is not another PR of the list")
+        if pr["queue"] is None:
+            errors.append(f"{pid}: stands under no queue - put it under a `### Base 1:`, `### Queue A:` or `### Finish:` "
+                          f"heading")
+        if pr["service"] is None:
+            errors.append(f"{pid}: no `Service: <name>` - name the one service, app or package it changes")
+        elif re.search(r",|\+| and ", pr["service"]):
+            warnings.append(f"{pid}: changes more than one service ({pr['service']}) - split it so each reviewer gets "
+                            f"their own, or tell the user why not")
+        elif pr["queue"] in bases and owner.setdefault(pr["service"].lower(), pr["queue"]) != pr["queue"]:
+            warnings.append(f"{pid}: {pr['service']} is already in {owner[pr['service'].lower()]} - one base queue per "
+                            f"service, so the two do not touch the same files")
         if pr["size"] is None:
-            errors.append(f"{pid}: no `Lines: ~<number>` - estimate it, so the limit and the longest line can be read")
+            errors.append(f"{pid}: no `Lines: ~<number>` - estimate it, so the limit can be read")
         elif limit and pr["size"] > limit:
             warnings.append(f"{pid}: ~{pr['size']} lines is over the limit of {limit} - split it, or tell the user why not")
         for rid in pr["closes"]:
             first = closers.setdefault(id_key(rid), pid)
             if first != pid:
                 errors.append(f"{pid}: {rid} is already on {first} - name a requirement only on the PR that finishes it")
-        seen.append(pid)
     return errors, warnings
 
 
-def longest_line(plan):
-    """The chain of PRs that need each other with the most lines: the feature is not done before it is."""
-    best = {}  # id -> (lines up to and with this PR, chain)
-    for pid, pr in plan.items():
-        before = max((best[n] for n in pr["needs"] or [] if n in best), key=lambda x: x[0], default=(0, []))
-        best[pid] = (before[0] + (pr["size"] or 0), before[1] + [pid])
-    return max(best.values(), key=lambda x: x[0], default=(0, []))
+def owes_reason(pr):
+    """True when a PR that finishes no requirement has to say why: a base is there for others by nature."""
+    return not pr["closes"] and not pr["none"] and not (pr["queue"] or "").startswith("Base")
 
 
 def goals(spec_lines):
@@ -148,21 +220,29 @@ def goals(spec_lines):
     return [(title, ids) for title, ids in out if ids]
 
 
-def describe(plan, spec_lines):
-    """What the script reads out of the plan, for the message that presents it. Empty for old slices."""
+def describe(lines, spec_lines):
+    """The queues as a drawing, for the message that presents the tasks. Empty for old slices."""
+    plan, queues = _read(lines)
     if not plan or any(pr["old"] for pr in plan.values()):
         return []
-    out = ["Lines between the PRs:"]
-    for pid, pr in plan.items():
-        needs = f"needs {', '.join(pr['needs'])}" if pr["needs"] else "needs nothing"
-        ships = f", ships with {', '.join(pr['ships_with'])}" if pr["ships_with"] else ""
-        out.append(f"  {pid} {needs}{ships}")
-    total, chain = longest_line(plan)
-    out.append(f"Longest line: {' -> '.join(chain)} (~{total} of ~{sum(pr['size'] or 0 for pr in plan.values())} lines)")
+    out = []
+    for name, q in queues.items():
+        prs = [(pid, pr) for pid, pr in plan.items() if pr["queue"] == name]
+        services = list(dict.fromkeys(pr["service"] for _, pr in prs))
+        waits = f", after {' and '.join(q['needs'])}" if q["needs"] else ""
+        if _kind(name) == "Finish":
+            waits = ", after every queue"
+        elif _kind(name) == "Base" and name != "Base 0" and "Base 0" in queues:
+            waits = ", after Base 0"
+        out.append(f"{name}: {' <- '.join(pid for pid, _ in prs)}  ({', '.join(services)}{waits})")
+    together = [sum(1 for q in queues if _kind(q) == kind and q != "Base 0") for kind in ("Base", "Queue")]
+    out.append(f"At the same time: {together[0]} base queue(s), {together[1]} queue(s)")
     closer = {id_key(rid): pid for pid, pr in plan.items() for rid in pr["closes"]}
-    order = list(plan)
     for title, ids in goals(spec_lines):
         if all(id_key(r) in closer for r in ids):
-            last = max((closer[id_key(r)] for r in ids), key=order.index)
-            out.append(f"Checkpoint after {last}: {title}")
+            last = {}  # queue -> the last PR of it that this goal waits for
+            for pid in plan:
+                if pid in {closer[id_key(r)] for r in ids}:
+                    last[plan[pid]["queue"]] = pid
+            out.append(f"Checkpoint after {' and '.join(last.values())}: {title}")
     return out

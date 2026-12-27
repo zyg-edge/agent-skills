@@ -37,7 +37,7 @@ If there is no `tasks.md` for this feature, you MUST list the PRs before writing
 
 **Each PR must be:**
 
-- One idea, within the repo's PR size, and the main branch works after it
+- One idea in one service, within the repo's PR size, and the main branch works after it
 - Independently verifiable (its tests prove it before moving on)
 - Independently committable (gets its own commit)
 
@@ -45,9 +45,19 @@ If listing reveals more than three PRs, STOP and create a formal `tasks.md` inst
 
 ### 1. Pick the PR
 
-The next open PR in tasks.md, in order, or the one the user names once everything it needs is done.
+The next open PR in tasks.md, in order, or the one the user names. A session that was given a queue takes only that queue's PRs.
 
-**Its branch follows the repo.** Where the repo's docs stack PRs or name a tool for it, give each PR its own branch on top of the one before, made that way. Where they say nothing, stay on the current branch: one commit per PR keeps them easy to split later. Pushing or opening a PR still needs an explicit go-ahead.
+**Offer the queues that can start.** When two or more can move at the same time, name them and give the user the line that starts each one in another session: `Build Queue B of <feature>. The plan is in <absolute path of the feature's folder>.` Then build yours. With one session, build the bases, the queues and the finish in the order written.
+
+**A session with one queue** works in its own worktree and branches:
+
+- Where git ignores `.specs/`, copy the feature's folder and `.specs/STATE.md` from the path you were given. Check off only your own queue's PRs, and when the queue is done, write its marks and its `**Settled mid-build:**` answers back to that path.
+- Start from the main branch once the bases it needs are merged. Before that, build on their branches, or against the interface in design.md when they are not there yet, and move onto the main branch when they merge.
+- An interface that has to change concerns the other queues too: stop, tell the user, and change design.md and the base before you go on.
+
+**The branch follows the repo.** Where the repo's docs stack PRs or name a tool for it, give each PR its own branch on top of the one before it in the queue, made that way. Where they say nothing, a queue is one branch with one commit per PR. Pushing or opening a PR still needs an explicit go-ahead.
+
+**When every queue is done,** the session that holds the plan brings them together at one `HEAD` - the main branch when they are merged, otherwise a local branch with all of them - builds the finish there, and goes on to step 9. The feature is switched on for users only after step 10 passes.
 
 ### 2. State Implementation Plan
 
@@ -163,7 +173,7 @@ Each PR gets its own commit immediately after verification. Never put two PRs in
 
 **Checkpoint, with a `tasks.md`.** When this PR was the last one a user story of the spec waited for, run `python3 <skill-dir>/scripts/check_proofs.py <feature> --closed` before the next PR. It proves the requirements of every PR checked off so far. A red row is fixed now, while the next goal is not built on it yet, in a commit of its own on that PR's branch.
 
-**Longer than planned.** When a PR passes the limit while you build it, split it at the next clean point, and update the list, the lines and the estimates. A split that adds no scope needs no new approval: tell the user.
+**Longer than planned.** When a PR passes the limit while you build it, split it at the next clean point, and update the list and the estimates. A split inside the queue that adds no scope needs no new approval: tell the user.
 
 **Format:** the repo's own commit convention; [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) when it has none - `<type>(<scope>): <description>`, imperative, lowercase, no period.
 
@@ -231,7 +241,7 @@ When the last PR of the feature is committed, close it:
 
 1. **Run the proofs.** `python3 <skill-dir>/scripts/check_proofs.py <feature>` runs each `Run` line once at `HEAD`, one at a time, proves each requirement by a passing test that names its ID, runs any optional check and the `**Build**:` commands, and checks the pictures and the walk; it writes `proofs.md` with the tail of every run. A red row goes back to an implementer before anyone verifies.
 2. **Dispatch two fresh sub-agents in parallel, over the same `HEAD`:** the **Verifier** with [validate.md](validate.md), and when a criterion cites a capture, the **screens sub-agent** with [verify-screens.md](verify-screens.md). Author ≠ verifier: neither is the author, and neither fixes anything. Write both on the `**Dispatched:**` line of tasks.md `## Handoff` before sending them, with the `HEAD`, and mark each `returned` when it does.
-3. **Fix every finding in one pass,** on top of the stack - or in the earlier PR when that one would ship wrong behavior without it and is not merged yet, with the PRs above it restacked - each closed by a commit the report's `Closed` column cites. A finding the user decides instead - a known limit, a departure they accept - is closed by their words: `user: "<their words>"`.
+3. **Fix every finding in one pass,** in the PR it belongs to while that one is not merged, with the PRs above it restacked, or else on top, each closed by a commit the report's `Closed` column cites. A finding the user decides instead - a known limit, a departure they accept - is closed by their words: `user: "<their words>"`.
 4. **Round 2 is the script:** `check_proofs.py <feature>` again over the fixes, and the screens sub-agent again on the rows that read `differs` only, which writes `**Round**: 2`. There is no second Verifier and no third round. What still fails goes to the user, once, together; a screen row they accept carries `user: "<their words>"` in screens.md, and the gate passes it.
 5. **Gate:** `python3 <skill-dir>/scripts/validate_verification.py <feature>` exits 0, then distill lessons ([lessons.md](lessons.md)). Close only when every sub-agent you dispatched has returned.
 

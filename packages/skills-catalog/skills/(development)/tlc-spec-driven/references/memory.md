@@ -174,10 +174,12 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
 | no `design.md` and the size is Large or Complex, even with PRs already built | Design: write it from the spec and the code as it stands, then the design stop |
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
+| `tasks.md` with no `**Split agreed**:` line (one with slices owes none) | show the split and stop |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
-| the last PR checked off finishes a user story, and another PR is open | the checkpoint: `check_proofs.py <feature> --closed`, then Execute the open PR |
-| an open PR | Execute it; one whose commit is on the branch is done - mark it |
-| every PR done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
+| the last PR checked off finishes a user story, and another PR of your queue is open | the checkpoint: `check_proofs.py <feature> --closed`, then Execute the open PR |
+| an open PR in your queue | Execute it; one whose commit is on the branch is done - mark it |
+| your queue done, another one open | write your marks back (implement.md step 1), and tell the user which queues are still open |
+| every queue done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
 | no `proofs.md`, or one at another commit than `HEAD` before any dispatch | `check_proofs.py` (step 10.1) |
 | `**Dispatched:**` names a sub-agent whose file is not on disk (`verification.md`, `screens.md`) | wait for it; send it again only when it cannot return - a new session - and say so on the line |
 | `verification.md` with an open finding, or `screens.md` `**Round**: 1` that diverges | the fix pass, then round 2 |

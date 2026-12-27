@@ -774,25 +774,49 @@ STACK_SPEC = """# Shop Specification
 """
 STACK = """# Shop Tasks
 
-{approval}**PR size**: 200 - lines of logic, tests not counted, `AGENTS.md`
+{approval}**Split agreed**: 2026-10-25 - user: "yes, two queues"
+**PR size**: 200 - lines of logic, tests not counted, `AGENTS.md`
 **PR gate**: `echo ok`
 **Run all**: `cat results.txt`
 **Build**: `exit 0`
 
 ## PRs
 
-- [x] **PR1** Fetch the pages - none: PR2 and PR3 build on it
-  Needs: nothing; Lines: ~150
-  Tasks: fetch a page; share the types
-- [x] **PR2** Read the products - SHOP-01..02
-  Needs: PR1; Lines: ~190
-- [ ] **PR3** Read the brand - SHOP-03
-  Needs: PR1; Lines: ~80; Ships with: PR2 - one deploy
+### Base 1: storage
+
+- [x] **PR1** Add the tables
+  Service: database; Lines: ~40
+- [x] **PR2** Read and save rows
+  Service: data gateway; Lines: ~90
+
+### Base 2: the page client
+
+- [x] **PR3** Fetch a page
+  Service: fetcher; Lines: ~60
+
+### Queue A: the products
+Needs: Base 1, Base 2
+
+- [x] **PR4** Store the products - SHOP-01
+  Service: reader; Lines: ~150
+- [x] **PR5** Skip an empty page - SHOP-02
+  Service: reader; Lines: ~190
+
+### Queue B: the brand
+Needs: Base 2
+
+- [ ] **PR6** Show the brand - SHOP-03
+  Service: web app; Lines: ~80
+
+### Finish: switch it on
+
+- [ ] **PR7** Turn the reader on - none: the switch, once both queues are in
+  Service: reader; Lines: ~10
 """
 
 
-def run_pr_stack():
-    """tasks.md is one stack of PRs: the lines between them hold, and a goal is proven once its PRs are done."""
+def run_queues():
+    """tasks.md is queues that move at the same time: none waits for another, and a goal is proven once its PRs are done."""
     if not (shipped("validate_tasks") and shipped("check_proofs")):
         return True
     ok = True
@@ -813,29 +837,51 @@ def run_pr_stack():
         write_artifact(os.path.join(root, "results.txt"), results)
         return root, fdir
 
+    one = STACK[:STACK.index("### Base 1")] + STACK[STACK.index("### Queue A"):STACK.index("### Queue B")].replace(
+        "Needs: Base 1, Base 2\n", "") + "- [ ] **PR6** Show the brand - SHOP-03\n  Service: web app; Lines: ~80\n"
     # (description, text to replace, its replacement, exit, message)
     for desc, old, new, want_code, want_frag in [
-        ("a stack whose lines hold passes", "", "", 0, "0 error(s), 0 warning(s)"),
-        ("the longest line is counted in lines", "", "", 0, "Longest line: PR1 -> PR2 (~340 of ~420 lines)"),
-        ("the first goal is a checkpoint after its last PR", "", "", 0, "Checkpoint after PR2: P1: Read the products"),
-        ("the second goal is a checkpoint after its last PR", "", "", 0, "Checkpoint after PR3: P2: Read the brand"),
-        ("a PR that ships with another says so", "", "", 0, "PR3 needs PR1, ships with PR2"),
-        ("a longer estimate moves the longest line", "~80", "~195", 0, "Longest line: PR1 -> PR3 (~345"),
-        ("a PR that closes nothing and gives no reason fails", " - none: PR2 and PR3 build on it", "", 1,
-         "PR1: names no requirement ID"),
-        ("a reason left as the template fails", "none: PR2 and PR3 build on it", "none: [why]", 1, "PR1: names no requirement ID"),
-        ("a PR with no Needs fails", "Needs: nothing; ", "", 1, "PR1: no `Needs:`"),
-        ("a PR with no Lines fails", "Needs: PR1; Lines: ~190", "Needs: PR1", 1, "PR2: no `Lines:"),
-        ("a PR that needs a later one fails", "Needs: nothing", "Needs: PR3", 1, "PR1: needs PR3, which does not come before it"),
-        ("a PR that needs itself fails", "Needs: PR1; Lines: ~190", "Needs: PR2; Lines: ~190", 1, "PR2: needs PR2, which does not"),
-        ("a PR that needs an unknown one fails", "Needs: PR1; Lines: ~190", "Needs: PR9; Lines: ~190", 1, "PR2: needs PR9, which is not"),
-        ("a PR that ships with an unknown one fails", "Ships with: PR2", "Ships with: PR9", 1, "PR3: ships with PR9"),
-        ("a requirement on two PRs fails", "brand - SHOP-03", "brand - SHOP-02, SHOP-03", 1, "PR3: SHOP-02 is already on PR2"),
-        ("a requirement on no PR fails", "SHOP-01..02", "SHOP-01", 1, "SHOP-02: no PR closes it"),
-        ("a PR over the limit warns", "~190", "~260", 0, "WARN  PR2: ~260 lines is over the limit of 200"),
+        ("queues that hold pass", "", "", 0, "0 error(s), 0 warning(s)"),
+        ("one queue with no base passes", STACK, one, 0, "0 error(s), 0 warning(s)"),
+        ("one queue is said to be one", STACK, one, 0, "At the same time: 0 base queue(s), 1 queue(s)"),
+        ("a base queue is drawn with its services", "", "", 0, "Base 1: PR1 <- PR2  (database, data gateway)"),
+        ("a queue is drawn with the bases it waits for", "", "", 0, "Queue A: PR4 <- PR5  (reader, after Base 1 and Base 2)"),
+        ("the finish waits for every queue", "", "", 0, "Finish: PR7  (reader, after every queue)"),
+        ("what moves at the same time is counted", "", "", 0, "At the same time: 2 base queue(s), 2 queue(s)"),
+        ("a goal is a checkpoint after its last PR", "", "", 0, "Checkpoint after PR5: P1: Read the products"),
+        ("a goal in two queues is a checkpoint after both", STACK, STACK.replace("SHOP-02", "SHOP-0x").replace("SHOP-03", "SHOP-02")
+         .replace("SHOP-0x", "SHOP-03"), 0, "Checkpoint after PR4 and PR6: P1: Read the products"),
+        ("a shared package merges before the other bases", "### Base 1: storage",
+         "### Base 0: shared types\n\n- [ ] **PR9** Add the types\n  Service: types; Lines: ~20\n\n### Base 1: storage", 0,
+         "Base 1: PR1 <- PR2  (database, data gateway, after Base 0)"),
+        ("a queue that waits for another queue fails", "Needs: Base 2\n", "Needs: Base 2, Queue A\n", 1,
+         "Queue B: needs Queue A, and a queue waits only for the base"),
+        ("a base that waits for a base fails", "### Base 2: the page client\n", "### Base 2: the page client\nNeeds: Base 1\n", 1,
+         "Base 2: needs Base 1 - a base waits for nothing"),
+        ("a base no queue needs fails", "Needs: Base 1, Base 2\n", "Needs: Base 2\n", 1, "Base 1: no queue needs it"),
+        ("a queue that needs an unknown base fails", "Needs: Base 2\n", "Needs: Base 7\n", 1, "Queue B: needs Base 7, which is not"),
+        ("a queue with no Needs beside a base fails", "Needs: Base 2\n", "", 1, "Queue B: no `Needs:` line"),
+        ("a queue that needs nothing passes", "Needs: Base 2\n", "Needs: nothing\n", 0, "Queue B: PR6  (web app)"),
+        ("a queue with no PR fails", "### Finish", "### Queue C: nothing\nNeeds: Base 1\n\n### Finish", 1, "Queue C: has no PR"),
+        ("a base after a queue fails", "### Finish: switch it on", "### Base 3: late", 1, "out of order"),
+        ("a list of bases alone fails", STACK, STACK[:STACK.index("### Queue A")], 1, "a feature has at least one queue"),
+        ("a PR under another heading fails", "### Queue B: the brand\nNeeds: Base 2\n", "### Extra\n", 1, "PR6: stands under no queue"),
+        ("a split nobody agreed to fails", '**Split agreed**: 2026-10-25 - user: "yes, two queues"\n', "", 1, "no `**Split agreed**"),
+        ("a split agreed with no user's words fails", 'user: "yes, two queues"', "agent, it is clear", 1, "no `**Split agreed**"),
+        ("a PR with no service fails", "Service: web app; ", "", 1, "PR6: no `Service:"),
+        ("a PR that changes two services warns", "Service: web app;", "Service: web app, reader;", 0, "WARN  PR6: changes more than one"),
+        ("a service in two base queues warns", "Service: fetcher", "Service: database", 0, "WARN  PR3: database is already in Base 1"),
+        ("a PR with no Lines fails", "web app; Lines: ~80", "web app", 1, "PR6: no `Lines:"),
+        ("a PR over the limit warns", "~190", "~260", 0, "WARN  PR5: ~260 lines is over the limit of 200"),
+        ("a PR that closes nothing and gives no reason fails", " - none: the switch, once both queues are in", "", 1,
+         "PR7: names no requirement ID"),
+        ("a reason left as the template fails", "none: the switch, once both queues are in", "none: [why]", 1,
+         "PR7: names no requirement ID"),
+        ("a requirement on two PRs fails", "brand - SHOP-03", "brand - SHOP-02, SHOP-03", 1, "PR6: SHOP-02 is already on PR5"),
+        ("a requirement on no PR fails", " - SHOP-02", " - none: a guard", 1, "SHOP-02: no PR closes it"),
         ("a list with no PR size fails", "**PR size**: 200 - lines of logic, tests not counted, `AGENTS.md`\n", "", 1, "no `**PR size**:` line"),
         ("a list with no PR gate fails", "**PR gate**: `echo ok`\n", "", 1, "no `PR gate:` line"),
-        ("a PR inside a code block is not one", "## PRs\n", "## PRs\n\n```\n- [ ] **PR7** x\n```\n", 0, "0 error(s), 0 warning(s)"),
+        ("a PR inside a code block is not one", "## PRs\n", "## PRs\n\n```\n- [ ] **PR8** x\n```\n", 0, "0 error(s), 0 warning(s)"),
     ]:
         root, _ = feature(STACK.replace(old, new, 1) if old else STACK)
         code, out = run_script("validate_tasks.py", FEATURE, "--root", root)
@@ -848,7 +894,7 @@ def run_pr_stack():
         ("--closed fails a finished requirement no test names", STACK, "ok SHOP-01 stores products\n", 1, "SHOP-02: **no test names it**"),
         ("--closed fails when the run is red", STACK.replace("`cat results.txt`", "`cat results.txt; exit 3`"), products, 1, "its run is red"),
         ("--closed does not run the build", STACK.replace("`exit 0`", "`exit 3`"), products, 0, "0 fail"),
-        ("--closed leaves a picture for the end", STACK.replace("[x] **PR2** Read the products - SHOP-01..02", "[x] **PR2** Read - SHOP-01")
+        ("--closed leaves a picture for the end", STACK.replace("[x] **PR5**", "[ ] **PR5**")
          + "\n## Checks\n\n**C1** - the list matches (SHOP-01)\nProof: browser captures/list.running.png\n", "", 0, "0 fail"),
         ("--closed with no PR done is a usage error", STACK.replace("[x]", "[ ]"), products, 2, "found no requirement"),
     ]:
@@ -1346,7 +1392,7 @@ def run_tooling():
                       f"got exit={code}: {out.strip()[:300]}")
 
     ok = run_design_stop() and ok
-    ok = run_pr_stack() and ok
+    ok = run_queues() and ok
     ok = run_commit_format() and ok
     ok = run_cleanups() and ok
 

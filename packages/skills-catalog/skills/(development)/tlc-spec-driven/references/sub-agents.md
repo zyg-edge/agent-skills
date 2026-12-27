@@ -1,6 +1,6 @@
 # Sub-Agent Delegation
 
-The sub-agents: the plan reviewer, before Tasks ([review.md](review.md)), and during Execute the Verifier and the screens sub-agent. The PRs are built in the main window, one at a time; a stack too long for one window goes on in a new session, from the files, and is not handed to workers.
+The sub-agents: the plan reviewer, before Tasks ([review.md](review.md)), and during Execute the Verifier and the screens sub-agent. The PRs are built in the main window, one at a time; queues run in parallel in sessions the user starts, one each ([implement.md](implement.md) step 1), not in sub-agents.
 
 ## Verifier and screens sub-agent
 

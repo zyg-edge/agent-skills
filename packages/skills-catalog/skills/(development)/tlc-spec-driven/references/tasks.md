@@ -1,17 +1,26 @@
 # Tasks
 
-**Goal**: Turn the design into one stack of small PRs, in the order they are built, with the lines between them. Each requirement is proven by a test named after its ID.
+**Goal**: Divide the feature into queues of small PRs that move at the same time, so no agent and no reviewer waits for another. Each requirement is proven by a test named after its ID.
 
 **Skip this phase when:** The size is not Large or Complex and there are ≤3 obvious PRs. In that case, the PRs are implicit - go straight to Execute and list them inline in your implementation plan.
 
-**Write each fact once.** tasks.md holds what no other file holds: the PRs, the lines between them, the gate commands and the live `## Handoff`. What a requirement means lives in spec.md, how it is built in design.md, how the repo tests in `.specs/STATE.md`. A PR names the IDs it closes; it does not restate them.
+**Write each fact once.** tasks.md holds what no other file holds: the split, the queues and their PRs, the gate commands and the live `## Handoff`. What a requirement means lives in spec.md, how it is built in design.md, how the repo tests in `.specs/STATE.md`. A PR names the IDs it closes; it does not restate them.
 
-## One feature, one stack
+## Base, queues, finish
 
-- **A PR is one idea a reviewer can hold**, up to the repo's limit. Its tests come with it: "tested in a later PR" is test deferral.
-- **The main branch works after every PR.** A PR that only works together with another names it: `Ships with: PR3 - <why>`.
-- **A goal never adds a PR.** Several goals in one feature share one stack. Each user story of the spec is a checkpoint inside it: when the last PR that closes its requirements is done, it is proven before the build goes on ([implement.md](implement.md) step 7).
-- **A PR may close no requirement** when others build on it, or when it only removes what is no longer used: `none: <why>`. The stack closes them all.
+```
+Base 1   PR1 <- PR2          what the queues share, one short queue per service
+Base 2   PR3
+Queue A  PR4 <- PR5          one queue per sub-feature, each its own stack
+Queue B  PR6
+Finish   PR7                 switches the feature on, only when something needs it
+```
+
+- **A queue waits only for the base,** never for another queue. When it needs something from one, move that part to the base or the finish, or join the two.
+- **Base queues wait for nothing**, so each goes to its own reviewer at the same time. A service gets one only when a queue needs something from it. The one exception is `Base 0`: a package of types that several services use merges before the other bases.
+- **A base is an interface first.** Its literal shape stands in design.md, so a queue can be built against it before the base is merged. The queue's PRs merge after the bases they need.
+- **A PR is one idea in one service**, up to the repo's size, with its tests in it. The main branch works after every PR, on its own: what must not be live yet stays switched off until the finish.
+- **Fewer queues is simpler.** A split that saves no time and gives no reviewer less to read is one queue, with no base.
 
 ---
 
@@ -60,29 +69,40 @@ Each requirement is proven by a test whose name starts with its ID: `BILL-02 sus
 Proof: browser captures/suspended.running.png
 ```
 
-### 4. Plan the PRs
+### 4. Agree on the split
 
-1. **Read the repo's own rules** for the size of a PR, the order and the branches, in `AGENTS.md`, `CONTRIBUTING.md` and the docs they point to. Write the limit and its source on the `**PR size**:` line. When the repo names none, use 200 lines of logic, tests and generated code not counted.
-2. **Divide the work into the simplest tasks**, each one change you can describe in a few words.
-3. **Combine tasks into PRs.** Put together the tasks that change the same code or need each other, not the ones that only look alike. Stop at the limit, or earlier when the PR stops being about one idea. A task too small to review alone always joins another.
-4. **Draw the lines.** `Needs:` names each PR this one cannot work without. "It would be nicer after" is not a line: every line makes a PR wait. Put what several PRs need - a contract, a type, a table - in the earliest one, so the rest can start.
-5. **Order the stack.** A PR comes after everything it needs. Start with the goal on the longest line, since the feature is not done before that line is, and finish a goal before you start the next. Connect the parts of a goal in the PR that closes it; do not build every part first and connect them all at the end.
+Answer four questions, a line or two each:
 
-**One stack is the default.** Propose a second queue only when two groups of PRs need nothing from each other, change no file in common, and the user says a second person or session is there to build one. The PRs both need come first, both queues start from them, and the stack is one line again before the last PR, so the final check sees the whole feature at one `HEAD`. Say in the PR's title which queue it is in.
+1. **What are the sub-features?** Each one is a queue.
+2. **What do they have in common?** That is the base: a table, a contract, a client, a type.
+3. **Which services do they touch?** That divides the base, and says who reviews what.
+4. **Is this the most logical way to divide it?** Change the split until each answer is yes:
+   - Can every queue move without waiting for another queue?
+   - Can one person review each PR: one service, within the size limit?
+   - Is every PR safe to merge alone?
+   - Does each split save time or divide the review? Join the ones that do neither.
 
-**One list item per PR**, in stack order: the title, then the IDs it closes (`COUNT-04..06` names a range) or `none: <why>`. A requirement stands only on the PR that finishes it. Under it, indented: `Needs:`, `Lines:` (your estimate) and, when it cannot ship alone, `Ships with:`; then `Tasks:`, the tasks it combines; then `Where:`, a capture it builds (full path) or a further gate, only when the design does not already say it.
+Show the user the four answers and the drawing of the queues, then **stop, before you write any task**: a wrong split is cheap to fix here. When a base needs an interface design.md does not have, show its shape in the same message and add it there. Write the answers under `## Split`, and the reply as `**Split agreed**: <YYYY-MM-DD> - user: "<their words>"`. When the split changes later, show it and ask again.
+
+### 5. Write the PRs
+
+1. **Read the repo's own rules** for the size of a PR and its branches, in `AGENTS.md`, `CONTRIBUTING.md` and the docs they point to. Write the limit and its source on the `**PR size**:` line. When the repo names none, use 200 lines of logic, tests and generated code not counted.
+2. **Divide each queue into the simplest tasks**, then combine the ones that change the same code into PRs, up to the limit or until the PR stops being about one idea.
+3. **List the PRs under their queue**, bases first, then the queues, then the finish. A PR sits on the one before it in the same queue. `Needs:` under a queue's heading names its bases.
+
+One list item per PR: the title, then the IDs it finishes (`COUNT-04..06` names a range). A requirement stands only on the PR that finishes it. Outside the base, a PR that finishes none says `none: <why>`. Under it, indented: `Service:` and `Lines:` (your estimate); then `Tasks:`, the tasks it combines; then `Where:`, a capture it builds (full path) or a further gate, only when the design does not already say it.
 
 A PR is done when the tests named after its IDs pass, the PR gate passes and no existing test was removed or skipped. That holds for every PR, so it is not written under each one.
 
 A `tasks.md` approved with slices (`**S1**`) is built as it is: read each slice as a PR.
 
-### 5. Validate before presenting (MANDATORY)
+### 6. Validate before presenting (MANDATORY)
 
-Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It checks that the plan was read cold with no finding open and that the user approved the design, that each PR names IDs the spec defines or why it closes none, that every requirement is closed by one PR, the lines between the PRs and their size, the `PR gate`, `Run` and `Build` lines, and a proof on each optional check. A non-zero exit means fix before presenting.
+Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It checks that the plan was read cold with no finding open and that the user approved the design, that each PR names IDs the spec defines or why it closes none, that every requirement is closed by one PR, that the user agreed to the split and no queue waits for another, the service and size of each PR, the `PR gate`, `Run` and `Build` lines, and a proof on each optional check. A non-zero exit means fix before presenting.
 
-### 6. Present and stop
+### 7. Present and stop
 
-Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of work. Then present them for approval and stop: the PRs as a small drawing with an arrow for each line between them, then what the script printed - the longest line and the checkpoints - and the size if it changed. This is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
+Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of work. Then present them for approval and stop: the drawing the script printed, with what each PR does, and the size if it changed. This is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
 
 ---
 
@@ -92,23 +112,46 @@ Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of wo
 # [Feature] Tasks
 
 **Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
+**Split agreed**: [written when the user agrees to the split - YYYY-MM-DD - user: "their words"]
 **PR size**: [200] - [what counts, and where the repo says so]
 **PR gate**: `[the command that runs this feature's tests]`
 **Run all**: `[the command that runs this feature's tests and prints each test's name]`
 **Build**: `[build]; [type check]; [lint]; [whole test suite]`
 
+## Split
+
+1. **Sub-features**: [each one, a queue]
+2. **In common**: [what the base holds]
+3. **Services**: [which ones, and who reviews each when you know]
+4. **Why this way**: [why no queue waits for another, and what was joined]
+
 ## PRs
 
-- [ ] **PR1** [What the others build on - e.g. the shared types and the client] - none: [PR2 and PR3 build on it]
-  Needs: nothing; Lines: ~[150]
+### Base 1: [what it gives]
+
+- [ ] **PR1** [e.g. the table]
+  Service: [database]; Lines: ~[40]
+- [ ] **PR2** [e.g. read and save its rows]
+  Service: [data service]; Lines: ~[90]
+
+### Queue A: [sub-feature]
+Needs: Base 1
+
+- [ ] **PR3** [what it does] - [FEAT]-01..03
+  Service: [service]; Lines: ~[180]
   Tasks: [task]; [task]
-- [ ] **PR2** [The first goal, connected end to end] - [FEAT]-01..03
-  Needs: PR1; Lines: ~[180]
-  Tasks: [task]; [task]
-- [ ] **PR3** [The second goal, connected end to end] - [FEAT]-04, [FEAT]-05
-  Needs: PR1; Lines: ~[120]; Ships with: PR2 - [why it cannot ship alone]
-  Tasks: [task]; [task]
+
+### Queue B: [sub-feature]
+Needs: Base 1
+
+- [ ] **PR4** [what it does] - [FEAT]-04
+  Service: [service]; Lines: ~[120]
   Gate also runs: `[a regression file this PR changes]`
+
+### Finish: [what it switches on - delete when nothing needs it]
+
+- [ ] **PR5** [Switch it on] - none: [the switch, once every queue is in]
+  Service: [service]; Lines: ~[10]
 
 ## Checks
 

@@ -2,7 +2,7 @@
 """
 validate_tasks.py - deterministic pre-approval checks for a feature tasks.md.
 
-Checks the PRs and the lines between them, the checks and the build line BEFORE the
+Checks the queues and their PRs, the checks and the build line BEFORE the
 tasks are presented for approval. Pure standard library, zero dependencies. Operates only on the tasks.md
 markdown artifact, so it is stack-agnostic and tool-agnostic.
 
@@ -10,8 +10,10 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - a required section is missing
   ERROR  - a PR names no requirement ID and no `none: <why>`, or an ID the spec does not define
   ERROR  - a requirement of spec.md that no PR closes, or that two PRs close
-  ERROR  - a PR with no `Needs:` or `Lines:`, one that needs a PR listed after it, or no `**PR size**:` line
-  WARN   - a PR over the `**PR size**:` limit
+  ERROR  - no `**Split agreed**:` line in the user's words, or no `**PR size**:` line
+  ERROR  - a queue that waits for another queue, a base that waits for anything, or one no queue needs
+  ERROR  - a PR under no queue, or with no `Service:` or `Lines:`
+  WARN   - a PR over the `**PR size**:` limit, or one that changes more than one service
   ERROR  - a spec `## Must never` row with no mechanism row in design.md `## Must never`
   ERROR  - a design.md read by nobody cold: no `**Reviewed**:` line, a reviewer still `dispatched`, no
            review.md, a review.md not written by an independent sub-agent, or a finding in it left open,
@@ -47,7 +49,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
-from pr_plan import check_plan, describe, id_key, read_plan, size_limit
+from pr_plan import check_plan, describe, id_key, owes_reason, read_plan
 from validate_spec import check as check_spec, owed_files
 
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
@@ -178,14 +180,14 @@ def check(tasks_path):
     known = {id_key(r) for r in spec_ids}
     closed = set()
     for pid, pr in plan.items():
-        if not pr["closes"] and (pr["old"] or not pr["none"]):
+        if owes_reason(pr) or (pr["old"] and not pr["closes"]):
             errors.append(f"{pid}: names no requirement ID - write the IDs it closes on its line"
                           + ("" if pr["old"] else ", or `none: <why it is there>`"))
         for rid in pr["closes"]:
             if known and id_key(rid) not in known:
                 errors.append(f"{pid}: closes {rid}, which no criterion of spec.md starts with")
         closed.update(id_key(r) for r in pr["closes"])
-    plan_errors, plan_warnings = check_plan(plan, size_limit(lines))
+    plan_errors, plan_warnings = check_plan(lines)
     errors += plan_errors
     warnings += plan_warnings
     errors += must_never_mechanisms(os.path.dirname(os.path.abspath(tasks_path)))
@@ -426,12 +428,12 @@ def main(argv=None):
     if tasks_path and not errors:
         spec = os.path.join(fdir, "spec.md")
         with open(tasks_path, encoding="utf-8", errors="replace") as f:
-            plan = read_plan(f.read().splitlines())
+            tasks_lines = f.read().splitlines()
         spec_lines = []
         if os.path.isfile(spec):
             with open(spec, encoding="utf-8", errors="replace") as f:
                 spec_lines = f.read().splitlines()
-        print("\n".join(describe(plan, spec_lines)))
+        print("\n".join(describe(tasks_lines, spec_lines)))
     fail = errors or (warnings and args.strict)
     print(f"\nvalidate_tasks: {len(errors)} error(s), {len(warnings)} warning(s) in {tasks_path or fdir}")
     return 1 if fail else 0
