@@ -604,6 +604,39 @@ def run_design_stop():
                 print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
                       f"got exit={code}: {out.strip()[:300]}")
 
+        # Both stops hang on a file, so a Large or Complex feature that never writes one would go around it.
+        no_file, large = "and there is no design.md", "**Size**: Large - three services\n"
+        for desc, size, files, argv, want_code, want_frag in [
+            ("a Large feature with no design.md fails", large, ("tasks.md",), [], 1, no_file),
+            ("a Large feature with no design.md fails with --execute", large, ("tasks.md",), ["--execute"], 1, no_file),
+            ("a Large feature with no design.md and no tasks.md fails", large, (), ["--execute"], 1, no_file),
+            ("a Complex feature with no design.md fails", "**Size**: complex - new domain\n", ("tasks.md",), [], 1, no_file),
+            ("a Large feature with a design and no tasks.md fails with --execute", large, ("design.md",), ["--execute"], 1,
+             "and there is no tasks.md"),
+            ("a Large feature with a design and no tasks.md yet passes", large, ("design.md",), [], 0, "0 error"),
+            ("a Large feature with both files passes", large, ("design.md", "tasks.md"), ["--execute"], 0, "0 error"),
+            ("a Medium feature with no design.md passes", "**Size**: Medium - one rule\n", (), ["--execute"], 0, "0 error"),
+            ("a size inside a code block asks for no design.md", "```\n" + large + "```\n", (), ["--execute"], 0, "0 error"),
+        ]:
+            root = tempfile.mkdtemp(prefix="design-owed-")
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            os.makedirs(fdir)
+            write_artifact(os.path.join(fdir, "spec.md"),
+                           "# Billing Specification\n\n" + APPROVAL + size + "**Build**: `exit 0`\n")
+            if "design.md" in files:
+                write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + APPROVAL + "**Reviewed**: review.md\n")
+                write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", fixed))
+            if "tasks.md" in files:
+                write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL))
+            code, out = run_script("validate_tasks.py", FEATURE, "--root", root, *argv)
+            shutil.rmtree(root, ignore_errors=True)
+            if code == want_code and want_frag in out:
+                print(f"  ok      validate_tasks.py: {desc}")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
+                      f"got exit={code}: {out.strip()[:300]}")
+
         # A review that says it did not run, or that a capture made unneeded, still holds what review.md left open.
         not_run = "**Reviewed**: not run - the sub-agent failed twice\n"
         capture = "\n## Sources\n\n- ![card](captures/card.png) - binding - the card form\n"
