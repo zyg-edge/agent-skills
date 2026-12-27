@@ -25,7 +25,7 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
-from design_map import describe, edits, missing, notes, read_design
+from design_map import describe, missing, notes, read_design
 
 TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates", "design-map.html")
 DATA_RE = re.compile(r'(<script type="application/json" id="data">)(.*?)(</script>)', re.DOTALL)
@@ -210,8 +210,8 @@ def _route(arrows, boxes, parts, frame, name, opens):
                         cost += _overlap(o[3], b[3]) / 8
                         cost += 1.5 * sum(1 for x, y in b[4] if o[3][0] < x < o[3][2] and o[3][1] < y < o[3][3])
                         cost += 1.5 * sum(1 for x, y in o[4] if b[3][0] < x < b[3][2] and b[3][1] < y < b[3][3])
-                        cost += 4 * sum(1 for p, q in ((o[4][0], b[4][0]), (o[4][0], b[4][-1]), (o[4][-1], b[4][0]), (o[4][-1], b[4][-1]))
-                                        if math.dist(p, q) < 18)
+                        cost += 4 * sum(1 for p, q in ((o[4][0], b[4][0]), (o[4][-1], b[4][-1])) if math.dist(p, q) < 18)
+                        cost += 14 * sum(1 for p, q in ((o[4][0], b[4][-1]), (o[4][-1], b[4][0])) if math.dist(p, q) < 18)
                 if best is None or cost < best[0]:
                     best = (cost, o)
             done[a["id"]] = best[1]
@@ -221,7 +221,8 @@ def _route(arrows, boxes, parts, frame, name, opens):
     bad = [i for i, o in left if o[1] > 40 or o[2] >= 1]
     for i, (one, a) in enumerate(left):
         for two, b in left[i + 1:]:
-            if _overlap(a[3], b[3]) > 40:
+            # Two labels on each other, or an arrow that starts where another ends and looks like one with two heads.
+            if _overlap(a[3], b[3]) > 40 or math.dist(a[4][0], b[4][-1]) < 18 or math.dist(a[4][-1], b[4][0]) < 18:
                 clash += 1
                 bad.append(two)
     return {i: o[5] for i, o in left}, total + 40 * clash, list(dict.fromkeys(bad))
@@ -233,7 +234,7 @@ def layout(design):
     for key, level in design["levels"].items():
         opens = {p for p in level["parts"] if parts[p].get("inside")}
         kinds = FRAMED.get(key, ("module",) if level["name"] else ())
-        inner = [p for p in level["parts"] if parts[p]["kind"] in kinds]
+        inner = [p for p in level["parts"] if parts[p]["kind"] in kinds and (key == "services" or p in level["home"])]
         outer = [p for p in level["parts"] if p not in inner]
         if not inner:
             inner, outer = outer, []
@@ -347,11 +348,18 @@ def main(argv=None):
         print(f"draw_design: {args.page} is not a page this script drew", file=sys.stderr)
         return 2
     if saved:
-        left = missing(edits(saved["base"], saved["design"]), design)
+        left, unsure = missing(saved["base"], saved["design"], design)
         if left:
             print("draw_design: the user edited the page. Copy these edits into design.md, then run this again.")
             for title, gone, came in left:
                 print(f"\n{title}\n" + "\n".join([f"- {x}" for x in gone] + [f"+ {x}" for x in came]))
+            if any(re.search(r"\[[^\]]+\]", x) for _, _, came in left for x in came):
+                print("\nA text in [brackets] reads as a placeholder and stays on this list: write it another way, then draw without --page.")
+        if unsure:
+            print(("\n" if left else "") + "draw_design: the user deleted these on the page. design.md has no such row, and has rows the page never "
+                  "had, so one may be the same thing under a new name. Take it out if so, then draw without --page.\n"
+                  + "\n".join(f"- {x}" for x in unsure))
+        if left or unsure:
             return 1
     fdir = os.path.dirname(os.path.abspath(path))
     name = os.path.basename(fdir).replace("-", " ").replace("_", " ").strip()

@@ -1104,7 +1104,7 @@ After: Cards are charged when they are entered.
 | Part | Kind | Today | After | Watch out |
 | :--- | --- | --- | --- | --- |
 | Web app | web, React | Saves the plan | Takes the card \\| plan | - |
-| `API` | service, Go | Waits for the job | Charges at once |
+| `API` | service, Go | Waits for the job | Charges at once | |
 | Night job | service | Charges </script><b> at 02:00 | gone: the API charges | |
 | Store | database, PostgreSQL | Written at night | same, but written on each charge | |
 
@@ -1112,7 +1112,7 @@ After: Cards are charged when they are entered.
 | --- | --- | --- | --- | --- |
 | Customer | Web app | picks a plan in | enters a card in | HTTPS |
 | Web app | API | sends the plan to | sends the card to | HTTPS |
-| Night job | API | starts charges in | gone | |
+| Night job | API | starts charges in | gone | - |
 | API | card provider | - | charges through | HTTPS |
 | API | Store | saves charges in | same | SQL |
 
@@ -1144,7 +1144,7 @@ def run_design_map():
     if not shipped("draw_design"):
         return True
     ok = True
-    from design_map import read_design, write_design
+    from design_map import missing, read_design, rows_of
 
     def tell(desc, passed, detail=""):
         nonlocal ok
@@ -1213,11 +1213,59 @@ def run_design_map():
     again = draw(DESIGN.replace("\n\n", "\n\n\n"))[2]  # an empty line changes nothing on the page
     tell("the same design gives the same page", again == page, "the pages differ")
     read = read_design(DESIGN)[0]
-    text = "\n\n".join(f"{title}\n" + "\n".join(lines[:2]) + "\n\n| Part | Kind | Today | After | Watch out |\n" + "\n".join(
-        lines[2:2 + len(level["home"])]) + "\n\n| From | To | Today | After | With |\n" + "\n".join(lines[2 + len(level["home"]):])
-        for (title, lines), level in zip(write_design(read).items(), read["levels"].values()))
+    written = [(v["title"], list(v["texts"].values()), [x for w, x in v["rows"].values() if len(w) == 1],
+                [x for w, x in v["rows"].values() if len(w) == 2]) for v in rows_of(read).values()]
+    text = "\n\n".join("\n".join([title, *texts, "", "| Part | Kind | Today | After | Watch out |", *own, "",
+                                 "| From | To | Today | After | With |", *arrows]) for title, texts, own, arrows in written)
     back, wrong = read_design("## What Changes\n\n" + text)
-    tell("what the script writes it reads back the same", not wrong and write_design(back) == write_design(read), str(wrong))
+
+    def said(design):
+        return [(v["title"], v["texts"], list(v["rows"].values())) for v in rows_of(design).values()]
+    tell("what the script writes it reads back the same", not wrong and said(back) == said(read), str(wrong))
+
+    # A slip in one cell or heading is refused, never read as something else.
+    for old, new in [("gone: the API charges", x) for x in ("gone - the API", "gone (API)", "gone; API", "deleted", "removed in May", "No longer exists", "None")] + [
+            ("same, but written on each charge", x) for x in ("unchanged", "no change", "same (more often)", "same as today", "same, but", "-- same")] + [
+            ("| outside | - | Charges cards", f"| outside | {x} | Charges cards") for x in ("n/a", "none", "new", "--", "(new)", "")] + [
+            ("| outside | - |", "| outside |"), ("### Services", "## Services"), ("### Services", "# Services"), ("### Services", "#### Services"),
+            ("### Inside: API", "## Inside: API"), ("## What Changes", "### What Changes"), ("## What Changes", "# What Changes"),
+            ("## What Changes", "## Changes"), ("After: One module", "After: x\nAfter: One module")]:
+        _, wrong = read_design(DESIGN.replace(old, new, 1))
+        tell(f"a slip is refused: {new!r} for {old!r}", old in DESIGN and bool(wrong), "nothing was refused")
+    guide = read_artifact(os.path.join(os.path.dirname(HERE), "references", "design.md"))
+    filled = guide.split("````markdown", 1)[1].split("````", 1)[0]
+    start = filled.index("### Inside: [")
+    filled = filled[:start] + filled[filled.index("---", start):]
+    read_back, wrong = read_design(re.sub(r"\[([^\]\n]+)\](?!\()", r"\1", filled))
+    tell("the template passes once it is filled in", not wrong and read_back is not None and len(read_back["levels"]) == 2, str(wrong))
+
+    # An edit on the page is never lost, also when design.md moved on since the page was drawn.
+    def page_edit(change):
+        after = json.loads(json.dumps(read))
+        change(after, {p["name"]: i for i, p in after["parts"].items()}, after["levels"]["services"])
+        return after
+
+    def drop_arrow(d, i, s):
+        s["arrows"] = [a for a in s["arrows"] if (a["from"], a["to"]) != (i["API"], i["Store"])]
+
+    def twice(d, i, s):
+        s["arrows"].append(dict(next(a for a in s["arrows"] if a["to"] == i["Store"]), id="arrow-2"))
+
+    def star(d, i, s):
+        d["parts"][i["Store"]]["name"] = "Store*"
+
+    gone_row = "| API | Store | saves charges in | same | SQL |\n"
+    for desc, change, text, listed in [
+        ("a deleted arrow is listed while design.md has it", drop_arrow, DESIGN, True),
+        ("a deleted arrow is listed when design.md says it in other words", drop_arrow, DESIGN.replace("saves charges in", "saves each charge in"), True),
+        ("a deleted arrow is listed when its part has a new name", drop_arrow, DESIGN.replace("| Store |", "| Ledger |"), True),
+        ("a deleted arrow is done once design.md has none", drop_arrow, DESIGN.replace(gone_row, ""), False),
+        ("a second arrow with the same text is listed", twice, DESIGN, True),
+        ("a second arrow with the same text is done once it is there", twice, DESIGN.replace(gone_row, gone_row * 2), False),
+        ("a star in a name is no edit", star, DESIGN, False)]:
+        now, wrong = read_design(text)
+        left = [] if wrong else missing(read, page_edit(change), now)
+        tell(desc, not wrong and any(left) == listed, str(wrong or left))
 
     # The user edits the page: a text, a new box with an arrow, a name, and a box moved.
     parts[ids["Web app"]]["watch"] = "Old | cards"
@@ -1254,7 +1302,7 @@ def run_design_map():
         ("tables that can be read pass", DESIGN, 0, "0 error(s), 0 warning(s)"),
         ("a line that cannot be read fails", DESIGN.replace("service, Go", "daemon"), 1, "has the kind `daemon`"),
         ("a design from before the tables warns", DESIGN[:DESIGN.index("### System")], 0, "has no table of parts"),
-        ("a long text warns", DESIGN.replace("Charges at once |\n|", "Charges " + "at once " * 20 + "|\n|"), 0, "says more than its box shows"),
+        ("a long text warns", DESIGN.replace("| Charges at once |", "| Charges " + "at once " * 20 + "|"), 0, "says more than its box shows"),
     ]:
         write_artifact(where, text.replace("{approval}", APPROVAL))
         code, out = run_script("validate_tasks.py", FEATURE, "--root", root)

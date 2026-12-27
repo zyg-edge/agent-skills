@@ -75,7 +75,7 @@ An approach the talk adds behavior to changes the spec: write the criterion, and
 | what it does | `same, but <what it will notice>` | affected: more traffic, a new failure to handle, data that moves |
 | what it does | `same` | the same |
 
-- **Keep a cell under 110 characters**, about what a box shows. `Watch out` is for a real risk, and mostly empty. An arrow reads as a sentence from one name to the other: `web app` | `sends the card token to` | `billing service`. List the arrows in the order things happen: the page steps through them.
+- **Keep a cell under 80 characters**, about what a box shows. `Watch out` is for a real risk, and mostly empty. An arrow reads as a sentence from one name to the other: `web app` | `sends the card token to` | `billing service`. List the arrows in the order things happen: the page steps through them.
 - **Today is the code from before the feature.** When part of the feature is built already - the feature grew, and owes a design only now - that part is still a change: write what the code did before under Today, and end its After with `(built)`. The user approves the whole feature, not only what is left.
 - **Order of calls:** add a `sequenceDiagram`, under its own `## Order of calls`, only when the order or a failure branch is a decision the reader has to approve.
 

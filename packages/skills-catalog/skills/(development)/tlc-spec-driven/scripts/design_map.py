@@ -13,17 +13,25 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
-SECTION_RE = re.compile(r"^##\s+What Changes\s*$", re.IGNORECASE)
+SECTION_RE = re.compile(r"^##\s+What Changes\s*:?\s*$", re.IGNORECASE)
+LOOSE_SECTION_RE = re.compile(r"^#{1,6}\s*What Changes\b", re.IGNORECASE)
+LOOSE_LEVEL_RE = re.compile(r"^#{1,6}\s*\**\s*(?:(?:System|Services)\b\W*$|Inside\b)", re.IGNORECASE)
 LEVEL_RE = re.compile(r"^###\s+(?:(System|Services)|Inside\s*:?\s+(.+?))\s*$", re.IGNORECASE)
 SAID_RE = re.compile(r"^\**(Today|After)\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
 RULE_RE = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
 SAME_RE = re.compile(r"^same(?:\s*[,:;]?\s*but\s+(.*)|\s*[.]?)$", re.IGNORECASE)
 GONE_RE = re.compile(r"^(?:gone|removed)(?:\s*[.:,]\s*(.*))?$|^[-–—]$", re.IGNORECASE)
 NONE_RE = re.compile(r"^[-–—]$")
+# A cell that means new, gone or the same and is not written as such would be read as a change.
+NOT_TODAY_RE = re.compile(r"^\W*(?:(?:n/?a|none|new|nothing|nothing yet|does not exist|not there|not there yet|tbd|gone|same)\W*$|new\s*[(:;,–—-])|^[-–—]{2,}",
+                          re.IGNORECASE)
+NOT_AFTER_RE = re.compile(r"^\W*(?:same|unchanged|no changes?|not changed|gone|removed|deleted|dropped|no longer|none|n/?a|tbd)\b|^[-–—]+$|^[-–—]{2,}",
+                          re.IGNORECASE)
+BREAK_RE = re.compile(r"^(?:-{3,}|\*{3,}|_{3,})$")
 PART_HEAD, ARROW_HEAD = ["Part", "Kind", "Today", "After", "Watch out"], ["From", "To", "Today", "After", "With"]
 KINDS = ("person", "outside", "system", "service", "web", "database", "queue", "module")
 KIND_HELP = "person, outside, system, service, web, database, queue or module, then the technology: `service, Go`"
-LONG = 110  # a box shows about this much of a text
+LINE = 27  # the characters on one line of a box
 MANY = 12
 
 
@@ -43,32 +51,41 @@ def _state(today, after):
     """(state, today, after) of a row, or a text that says what is wrong."""
     if not today or not after:
         return "has an empty Today or After - write `-` under Today for a new one, `gone` or `same` under After"
+    if NOT_TODAY_RE.match(today):
+        return f"has `{today[:30]}` under Today - write `-` alone for something new, else what it does today"
     if NONE_RE.match(today):
         if SAME_RE.match(after) or GONE_RE.match(after):
             return "was not there today, so After says what it does"
+        if NOT_AFTER_RE.match(after):
+            return f"has `{after[:30]}` under After for something new - say what it does"
         return "add", "", after
     gone, same = GONE_RE.match(after), SAME_RE.match(after)
     if gone:
         return "rem", today, (gone.group(1) or "").strip()
     if same:
         return ("feel" if same.group(1) else "same"), today, (same.group(1) or "").strip()
+    if NOT_AFTER_RE.match(after):
+        return (f"has `{after[:30]}` under After - write `gone`, `gone: <what takes over>`, `same` or `same, but <what it will notice>`, "
+                "else what it does then")
     return "chg", today, after
 
 
 def read_design(text):
     """(design, errors). The design is {"parts": {id: part}, "levels": {key: level}}; None when no level has a table."""
-    lines, inside, fence, body = text.splitlines(), False, False, []
+    lines, inside, fence, body, stray = text.splitlines(), False, False, [], []
     for number, ln in enumerate(lines, 1):
         s = ln.strip()
         if s.startswith(("```", "~~~")):
             fence = not fence
-        elif not fence and re.match(r"^#{1,2}\s", s):
+        elif not fence and re.match(r"^#{1,2}\s", s) and not (inside and LOOSE_LEVEL_RE.match(s)):
             inside = SECTION_RE.match(s) is not None
             continue
         if inside:
             body.append((number, s, fence))
+        elif not fence and s.startswith("|") and tuple(c.lower() for c in cells(s))[:2] == ("part", "kind"):
+            stray.append((number, s))
     heads = {tuple(c.lower() for c in cells(s))[:2] for _, s, _ in body if s.startswith("|")}
-    if not heads & {("part", "kind"), ("from", "to")}:
+    if not heads & {("part", "kind"), ("from", "to")} and not stray:
         return None, []
 
     parts, levels, errors, ids, level, table = {}, {}, [], {}, None, None
@@ -77,6 +94,8 @@ def read_design(text):
     def refuse(number, line, why):
         errors.append(f"design.md line {number}: `{line[:80]}` {why}")
 
+    for number, s in stray:
+        refuse(number, s, "is a table of parts outside `## What Changes` - write that heading with two `#`, and the levels under it with three")
     for number, s, fenced in body:
         m = LEVEL_RE.match(s)
         if m:
@@ -100,7 +119,11 @@ def read_design(text):
             continue
         said = SAID_RE.match(s)
         if said:
+            if level[said.group(1).lower()] is not None:
+                refuse(number, s, f"is the second `{said.group(1).title()}:` line of this level")
             level[said.group(1).lower()] = said.group(2).strip()
+            continue
+        if BREAK_RE.match(s):
             continue
         if fenced or not s.startswith("|"):
             refuse(number, s, "is not read - a level has a `Today:` line, an `After:` line, a table of parts and a table of arrows; "
@@ -119,10 +142,9 @@ def read_design(text):
         if table is None:
             refuse(number, s, "is a row under no header")
             continue
-        if len(row) not in (4, 5):
-            refuse(number, s, f"has {len(row)} cells and the table has 5 - write a bar inside a text as `\\|`")
+        if len(row) != 5:
+            refuse(number, s, f"has {len(row)} cells and the table has 5 - write `-` or nothing between two bars for an empty one, and a bar inside a text as `\\|`")
             continue
-        row += [""] * (5 - len(row))
         if any(re.search(r"(?:^|[ ,:])\[[^\]]+\](?!\()", c) for c in row):
             refuse(number, s, "still holds a [placeholder]")
             continue
@@ -217,8 +239,10 @@ def notes(design):
         joined = {p for a in level["arrows"] for p in (a["from"], a["to"])}
         out += [f"design.md: no arrow of `{title}` reaches `{parts[p]['name']}`" for p in level["home"] if p not in joined
                 and len(level["parts"]) > 1]
-        out += [f"design.md: `{parts[p]['name']}` says more than its box shows - keep Today and After under {LONG} characters each"
-                for p in level["home"] if max(len(parts[p]["today"]), len(parts[p]["after"])) > LONG]
+        for part in (parts[p] for p in level["home"]):
+            room = LINE * (4 - (part["kind"] in ("web", "database", "queue")) - (len(part["name"]) > 22))
+            if max(len(part["today"]), len(part["after"]) + (10 if part["state"] == "feel" else 0)) > room:
+                out.append(f"design.md: `{part['name']}` says more than its box shows - keep Today and After under {room} characters each")
     return out
 
 
@@ -233,45 +257,60 @@ def _row(*texts):
     return "| " + " | ".join(re.sub(r"\s+", " ", str(t)).strip().replace("|", "\\|") for t in texts) + " |"
 
 
-def write_design(design):
-    """{heading: lines}: the levels in one fixed spelling, so that two designs can be compared line by line."""
+def rows_of(design):
+    """{level key: {"title", "texts": {side: line}, "rows": {id: (what it is, its line)}}} in one fixed spelling."""
     parts, out = design["parts"], {}
     for key, level in design["levels"].items():
         of = parts.get(level.get("of") or "")
-        title = heading(of["name"] if level["name"] and of else level["name"], key)
-        lines = [f"{side.title()}: {' '.join((level[side] or '').split())}" for side in ("today", "after")]
+        rows = {}
         for pid in level["home"]:
             if pid in parts:
                 p = parts[pid]
-                lines.append(_row(p["name"], p["kind"] + (f", {p['tech']}" if p["tech"].strip() else ""), *_cells_of(p), p["watch"]))
+                kind = p["kind"] + (f", {p['tech']}" if p["tech"].strip() else "")
+                rows[pid] = ((plain(p["name"]).lower(),), _row(plain(p["name"]), kind, *_cells_of(p), p["watch"]))
         for a in level["arrows"]:
             if a["from"] in parts and a["to"] in parts:
-                lines.append(_row(parts[a["from"]]["name"], parts[a["to"]]["name"], *_cells_of(a), a["tech"]))
-        out[title] = lines
+                start, end = plain(parts[a["from"]]["name"]), plain(parts[a["to"]]["name"])
+                rows[a["id"]] = ((plain(start).lower(), plain(end).lower()), _row(start, end, *_cells_of(a), a["tech"]))
+        out[key] = {"title": heading(of["name"] if level["name"] and of else level["name"], key), "rows": rows,
+                    "texts": {side: f"{side.title()}: {' '.join((level[side] or '').split())}" for side in ("today", "after")}}
     return out
 
 
-def edits(base, design):
-    """[(heading, removed lines, added lines)] between the design a page was drawn from and the page as it was saved."""
-    old, new = write_design(base), write_design(design)
-    out = []
-    for title in list(old) + [t for t in new if t not in old]:
-        was, now = old.get(title, []), new.get(title, [])
-        gone, came = [x for x in was if x not in now], [x for x in now if x not in was]
-        if gone or came or (title in old) != (title in new):
-            out.append((title, gone, came))
-    return out
-
-
-def missing(changes, current):
-    """The part of `changes` that the current design.md does not hold yet."""
-    have, out = write_design(current), []
-    for title, gone, came in changes:
-        lines = have.get(title, [])
-        gone, came = [x for x in gone if x in lines], [x for x in came if x not in lines]
+def missing(base, design, current):
+    """([(heading, lines to take out, lines to put in)], [deletions that may be done]): what the user changed on a page,
+    from `base` to `design`, and the current design.md does not hold yet. A row is found by its part, or by its two ends."""
+    old, new, have = rows_of(base), rows_of(design), rows_of(current)
+    by_title = {v["title"].lower(): v for v in have.values()}
+    todo, unsure = [], []
+    for key, was in old.items():
+        now = new.get(key, {"title": was["title"], "rows": {}, "texts": was["texts"]})
+        here = by_title.get(now["title"].lower()) or by_title.get(was["title"].lower()) or {"rows": {}, "texts": {}}
+        lines, count = {}, lambda level, what: sum(1 for w, _ in level["rows"].values() if w == what)
+        for what, line in here["rows"].values():
+            lines.setdefault(what, []).append(line)
+        known = {w for w, _ in list(was["rows"].values()) + list(now["rows"].values())}
+        gone, came = [], []
+        for side in ("today", "after"):
+            if was["texts"][side] != now["texts"][side] != here["texts"].get(side):
+                gone.append(here["texts"].get(side, was["texts"][side]))
+                came.append(now["texts"][side])
+        for rid in list(was["rows"]) + [r for r in now["rows"] if r not in was["rows"]]:
+            before, after = was["rows"].get(rid), now["rows"].get(rid)
+            if before == after:
+                continue
+            left = before is not None and count(here, before[0]) > count(now, before[0])
+            wanted = sum(1 for _, x in now["rows"].values() if after and x == after[1])
+            if after is not None and (lines.get(after[0], []).count(after[1]) < wanted or left):
+                gone += [x for x in lines.get((before or after)[0], []) if x != after[1]]
+                came.append(after[1])
+            elif after is None and left:
+                gone += lines[before[0]]
+            elif after is None and [w for w in lines if len(w) == len(before[0]) and w not in known]:
+                unsure.append(f"{was['title']}: {before[1]}")
         if gone or came:
-            out.append((title, gone, came))
-    return out
+            todo.append((now["title"], list(dict.fromkeys(gone)), list(dict.fromkeys(came))))
+    return todo, unsure
 
 
 SIGN = {"add": "+", "chg": "~", "rem": "-", "feel": "!", "same": "="}

@@ -55,7 +55,7 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
-from design_map import SECTION_RE, notes, read_design
+from design_map import LOOSE_SECTION_RE, notes, read_design
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
 from pr_plan import check_plan, describe, id_key, owes_reason, problems, read_plan, read_queues
 from validate_spec import check as check_spec, owed_files
@@ -330,7 +330,7 @@ def check_design(fdir):
         text = f.read()
     design, errors = read_design(text)
     if design is None:
-        shows = any(SECTION_RE.match(ln.strip()) for ln in text.splitlines())
+        shows = any(LOOSE_SECTION_RE.match(ln.strip()) for ln in text.splitlines())
         return [], ["design.md: `## What Changes` has no table of parts, so there is no page to draw (references/design.md step 2)"
                     ] if shows else []
     return errors, [] if errors else notes(design)
