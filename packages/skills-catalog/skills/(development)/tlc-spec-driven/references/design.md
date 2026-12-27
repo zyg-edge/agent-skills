@@ -1,8 +1,8 @@
 # Design
 
-**Goal**: Define HOW to build it. Architecture, components, what to reuse.
+**Goal**: Define HOW to build it: what is added, changed and removed, the components, what to reuse.
 
-**Skip this phase when:** The change is straightforward - no architectural decisions, no new patterns, no component interactions to plan. For simple features, design happens inline during Execute.
+**Skip this phase when:** The size is not Large or Complex and the change is straightforward - no architectural decisions, no new patterns, no component interactions to plan. For simple features, design happens inline during Execute.
 
 ## Process
 
@@ -54,7 +54,18 @@ Every flagged concern MUST include a mitigation - how the design (or a follow-up
 
 An approach the talk adds behavior to changes the spec: write the criterion, and ask for the spec's approval again. With one viable approach, say so and why, and go on. Medium features: skip - design inline.
 
-Overview of how components interact, drawn in mermaid: a `sequenceDiagram` for a request and its answer, a `flowchart` when it branches or hands off to a queue or job.
+**Show what changes, level by level.** The reader knows the system: give them the difference, not a tour. Fill `## What Changes` from the outside in:
+
+| Level | What counts as a part |
+| --- | --- |
+| System | the people who use it, and the systems outside it that it talks to |
+| Services | what runs or stores on its own: a service, an app, a job, a queue, a database |
+| Inside `<service>` | the modules of one service, one level per service that changes inside |
+
+- **A level where nothing is added, changed or removed is left out**: no row, no diagram, no "none" line. Code is not a level: signatures go under Components, shapes under Data Models.
+- **One row per level, one diagram per row.** The row names every part added, changed or removed, and the diagram draws those parts plus the neighbours they talk to directly, and nothing further away.
+- **Mark each part in words**, `(new)`, `(changed)` or `(removed)`, so the diagram reads without its colours. A neighbour that stays as it is has no mark. A new, changed or removed connection carries the same mark on its arrow.
+- **Order of calls:** add a `sequenceDiagram` only when the order or a failure branch is a decision the reader has to approve.
 
 **Where the rules run.** Every rule that changes what a user sees - a state, a total, a count, filtering, searching, sorting - runs in a layer the repo's tests reach, as its `AGENTS.md` or test docs say. Filtering, searching, sorting and counting are rules, not presentation: put in the browser, they ship with no test behind them.
 
@@ -95,16 +106,32 @@ When every finding is resolved - at once when a capture binds and nothing was re
 
 ---
 
-## Architecture Overview
+## What Changes
 
-[Brief description of the architecture approach]
+[The approach, in one or two sentences]
+
+| Level | Added | Changed | Removed |
+| ----- | ----- | ------- | ------- |
+| System | [payment provider] | - | - |
+| Services | - | [web app, billing service] | [nightly charge job] |
+| Inside [billing service] | [provider client] | [charge handler] | - |
+
+### [Services]
+
+[One diagram like this per row of the table, under the name of its level]
 
 ```mermaid
-graph TD
-    A[User Action] --> B[Component A]
-    B --> C[Service Layer]
-    C --> D[Data Store]
-    B --> E[Component B]
+flowchart LR
+    web["web app (changed)"] -->|"card token (new)"| billing["billing service (changed)"]
+    billing -->|"charge (new)"| provider["payment provider (new)"]
+    job["nightly charge job (removed)"] -.->|"charge (removed)"| billing
+    billing --> db[("billing database")]
+    classDef new fill:#d3f9d8,stroke:#2b8a3e,color:#000
+    classDef changed fill:#fff3bf,stroke:#e67700,color:#000
+    classDef removed fill:#ffe3e3,stroke:#c92a2a,color:#000,stroke-dasharray:4
+    class provider new
+    class web,billing changed
+    class job removed
 ```
 
 ---
@@ -131,16 +158,11 @@ graph TD
 | [Existing Utility]   | `src/utils/file`    | [How it helps]            |
 | [Existing Pattern]   | `src/patterns/file` | [Apply same pattern]      |
 
-### Integration Points
-
-| System         | Integration Method                      |
-| -------------- | --------------------------------------- |
-| [Existing API] | [How new feature connects]              |
-| [Database]     | [How data connects to existing schemas] |
-
 ---
 
 ## Components
+
+[Only the parts `## What Changes` lists as added or changed]
 
 ### [Component Name]
 
@@ -232,7 +254,7 @@ One row per spec `## Must never` row: the mechanism that prevents it - a guard i
 - **Research when uncertain** - 5 minutes of research prevents hours of rework
 - **Reuse is king** - Every component should reference existing patterns
 - **Interfaces first** - Define contracts before implementation
-- **Keep it visual** - Diagrams save 1000 words
+- **Draw the difference** - A level or a part that stays as it is earns no diagram
 - **Small components** - If component does 3+ things, split it
 - **Flag concerns inline** - Risks found during research go in Risks & Concerns with a mitigation
 - **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved, then the user approves the design, before the slices are written

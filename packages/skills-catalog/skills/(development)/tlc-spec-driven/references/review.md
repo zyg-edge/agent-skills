@@ -37,7 +37,8 @@ Your only write is .specs/features/<feature>/review.md, in the shape below.
 
 2. Then look for, in this order:
    a. The plan contradicts the code, or cites a file, symbol or behaviour that is not there.
-      Open every one it cites. Blocker.
+      Open every one it cites. Blocker. The same for a service or module the plan has to touch
+      and design.md `## What Changes` does not list.
    b. A failure it opens and nothing handles: input bounds, partial failure, retries and
       duplicates, concurrency and ordering, a state change between two steps, auth, a failing
       third party. A spec `## Must never` row whose design mechanism would not prevent it.
