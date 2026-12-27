@@ -160,7 +160,7 @@ Each answer goes into the spec in the turn it arrives, twice: the user's words, 
 # [Feature Name] Specification
 
 **Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
-**Size**: [Small / Medium / Large / Complex] - [about how many slices, and why]
+**Size**: [Small / Medium / Large / Complex] - [about how many PRs, and why]
 
 ## Problem Statement
 
@@ -287,7 +287,7 @@ Only when a source binds. Every way the product departs from what it draws, each
 
 ## Tips
 
-- **P1 = Vertical Slice** - A complete, demo-able feature, not just backend or frontend
+- **P1 stands alone** - A complete, demo-able feature, not just backend or frontend
 - **EARS is code** - If you can't write a criterion as a test, rewrite it; pick the pattern (WHEN / WHILE / WHERE / IF / ubiquitous) that fits
 - **Each criterion starts with its ID** - tasks, test names and proofs use it; there is no separate traceability table
 - **Edge cases matter** - What breaks? What's empty? What's huge? Each one is a criterion

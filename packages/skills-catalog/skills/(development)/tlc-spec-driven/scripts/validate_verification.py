@@ -21,6 +21,7 @@ What it checks:
   ERROR  - a `walk` proof and no `**Walked:**` line in the Handoff
   ERROR  - screens.md with no `**Round**:` line, or a round past 2
   ERROR  - spec.md says Large or Complex and design.md or tasks.md is missing, or its size is missing or cannot be read
+  ERROR  - more than three PRs in a feature that is not Large, or a plan validate_tasks.py would refuse
   ERROR  - spec.md, design.md or tasks.md with no `**Approved**: <date> - user: "<their words>"` line
   WARN   - the report says self-verified (author == verifier: a degraded gate)
   WARN   - verification.md's git history names its `**Proofs**` at more than one commit: a second
@@ -43,6 +44,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import _section, checks_file, plan_file, plan_owes_pictures, requirement_ids, unapproved
+from pr_plan import check_plan
 from validate_spec import owed_files
 
 PROOF_RE = re.compile(r"^\**\s*Proof\s*\**\s*:\s*(.+)$", re.IGNORECASE)
@@ -423,6 +425,8 @@ def _check_feature(fdir, name):
         errors += _screen_evidence(fdir, plan, name)
     errors += _walk_logged(checks_lines, name, os.path.basename(cpath))
     errors += [f"{name}: {e}" for e in owed_files(fdir, ("design.md", "tasks.md"))]
+    if os.path.basename(cpath) == "tasks.md" and os.path.exists(cpath):
+        errors += [f"{name}: tasks.md {e}" for e in check_plan(_read(cpath).splitlines())[0]]
     for doc in unapproved(fdir):
         errors.append(
             f"{name}: {doc} has no `**Approved**: <YYYY-MM-DD> - user: \"<their words>\"` line - the spec, "
@@ -437,7 +441,7 @@ def _appears_complete(fdir):
     if not os.path.exists(checks):
         return False
     body = _read(checks)
-    if not re.search(r"^\**\s*C\d+\s*\**\s*[-–—:]|^#{2,4}\s+S\d+\s*:|^\s*-\s*\[[ xX]\]\s*\**S\d+", body, re.MULTILINE):
+    if not re.search(r"^\**\s*C\d+\s*\**\s*[-–—:]|^#{2,4}\s+S\d+\s*:|^\s*-\s*\[[ xX]\]\s*\**(?:S|PR)\d+", body, re.MULTILINE):
         return False
     if re.search(r"^\s*-\s*\[\s\]", body, re.MULTILINE):
         return False

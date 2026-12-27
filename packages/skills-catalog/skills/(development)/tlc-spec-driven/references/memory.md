@@ -74,8 +74,8 @@ Written only when the user pauses or a session ends on purpose. A compaction giv
 ## Handoff
 
 - **Feature**: [feature name / .specs path]
-- **Phase / Slice**: [e.g., Execute / S2 - the void path]
-- **Completed**: [comma-separated slice IDs or "none"]
+- **Phase / PR**: [e.g., Execute / PR2 - the void path]
+- **Completed**: [comma-separated PR IDs or "none"]
 - **In-progress** (file:line): [e.g., `src/billing/subscription.service.ts:88` - mid-write]
 - **Next step**: [one sentence - exactly what to do next]
 - **Blockers**: [none | description]
@@ -130,7 +130,7 @@ The correct technique: locate the target section header, replace only the conten
 
 Violating this rule causes one of two failures:
 1. A pause write clobbers the decisions log → decisions are silently lost.
-2. A design append touches the handoff snapshot → mid-slice state is corrupted.
+2. A design append touches the handoff snapshot → mid-PR state is corrupted.
 
 Both are silent data loss. The section-scoped write rule is the single correctness invariant of this memory layer.
 
@@ -158,10 +158,10 @@ A compaction is a resume: the summary keeps the task and drops the rules.
    - Recent commits on the branch (messages and touched files)
    - `tasks.md` completion marks and, when present, gate evidence / commit references
 5. **Resolve conflicts with evidence, not narrative:**
-   - A slice with a green gate and its commit already on the branch → do **not** redo it; mark it complete in `tasks.md` if the file still shows it open, then continue from the next open slice
+   - A PR with a green gate and its commit already on the branch → do **not** redo it; mark it complete in `tasks.md` if the file still shows it open, then continue from the next open PR
    - Partial unverified work in the working tree → preserve it, re-run the relevant gate, then finish the status+commit cycle
    - Stale or missing Handoff → rebuild next-step from git + the feature's files
-   - Unexplained local changes you cannot map to the current slice → STOP and ask; do not discard them
+   - Unexplained local changes you cannot map to the current PR → STOP and ask; do not discard them
 6. After a compaction in the middle of a run, continue when the files and git agree, and stop only on a conflict. In a new session, propose the reconciled next step to the user before writing any code.
 
 **Where the files put you** - the first row that holds:
@@ -172,11 +172,14 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | `design.md` reading `**Reviewed**: dispatched` | wait for review.md, then resolve every finding |
 | `design.md` still being written: a section of the design missing, or a `[placeholder]` left in it | Design: finish it first, then the review when one is owed, then the design stop |
 | `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
-| no `design.md` and the size is Large or Complex, even with slices already built | Design, for the whole feature: what is built already counts as a change ([design.md](design.md) step 2), then the design stop |
+| no `design.md` and the size is Large or Complex, even with PRs already built | Design, for the whole feature: what is built already counts as a change ([design.md](design.md) step 2), then the design stop |
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
+| `tasks.md` with no `**Split agreed**:` line (one with slices owes none) | show the split and stop |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
-| an open slice | Execute it; one whose commit is on the branch is done - mark it |
-| every slice done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
+| the last PR checked off finishes a user story, and another PR of your queue is open | the checkpoint (implement.md step 7), then Execute the open PR |
+| an open PR in your queue | Execute it; one whose commit is on the branch is done - mark it |
+| your queue done, another one open | write your marks back (implement.md step 1), and tell the user which queues are still open |
+| every queue done, no `**Walked:**` line (a feature with a screen) | the walk and the pictures (implement.md step 9) |
 | no `proofs.md`, or one at another commit than `HEAD` before any dispatch | `check_proofs.py` (step 10.1) |
 | `**Dispatched:**` names a sub-agent whose file is not on disk (`verification.md`, `screens.md`) | wait for it; send it again only when it cannot return - a new session - and say so on the line |
 | `verification.md` with an open finding, or `screens.md` `**Round**: 1` that diverges | the fix pass, then round 2 |

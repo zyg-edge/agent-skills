@@ -2,20 +2,29 @@
 """
 validate_tasks.py - deterministic pre-approval checks for a feature tasks.md.
 
-Checks the structure of the slices, the checks and the build line BEFORE the
+Checks the queues and their PRs, the checks and the build line BEFORE the
 tasks are presented for approval. Pure standard library, zero dependencies. Operates only on the tasks.md
 markdown artifact, so it is stack-agnostic and tool-agnostic.
 
 What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - a required section is missing
-  ERROR  - a slice names no requirement ID, or one the spec does not define
-  ERROR  - a requirement of spec.md that no slice closes
+  ERROR  - a PR names no requirement ID and no `none: <why>`, or an ID the spec does not define
+  ERROR  - a requirement of spec.md that no PR closes, or that two PRs close
+  ERROR  - no `**Split agreed**:` line in the user's words, or no `**PR size**:` line
+  ERROR  - more than three PRs, or slices, in a feature whose spec.md does not say Large or Complex
+  ERROR  - a tasks.md with no spec.md
+  ERROR  - a line of `## PRs` the script cannot read, or a queue or PR outside that section
+  ERROR  - with two queues or more, a `Run` or `PR gate` command that names a test file
+  ERROR  - a PR or a queue listed twice
+  ERROR  - a queue that waits for anything but a base, a base that waits for anything, or one no queue needs
+  ERROR  - a PR under no queue, or with no `Service:` or `Lines:`
+  WARN   - a PR over the `**PR size**:` limit, or one that changes more than one service
   ERROR  - a spec `## Must never` row with no mechanism row in design.md `## Must never`
   ERROR  - a design.md read by nobody cold: no `**Reviewed**:` line, a reviewer still `dispatched`, no
            review.md, a review.md not written by an independent sub-agent, or a finding in it left open,
            contested with no file the reviewer could read, or escalated with no user's words
   WARN   - `**Reviewed**: not run - <why>` (a degraded gate)
-  ERROR  - no `Slice gate:` line, no `Run <name>:` line, or no `Build:` line
+  ERROR  - no `PR gate:` line, no `Run <name>:` line, or no `Build:` line
   ERROR  - in the optional `## Checks`: a check with no `Proof:`, or a `run <name>` proof with no
            `Run <name>:` line or no expected line after `|`
   ERROR  - with --execute: spec.md still holds a Confirmed n assumption after its approval
@@ -23,7 +32,7 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - spec.md says `**Size**: Large` or `Complex` and there is no design.md; with --execute, no tasks.md either
   ERROR  - spec.md has no `**Size**:` line, or one this script cannot read, which could hide a Large feature
   ERROR  - with --execute and no tasks.md: spec.md has no `**Build**:` line
-  ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first slice
+  ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first PR
 
 Usage:
   python3 <skill-dir>/scripts/validate_tasks.py [target] [--root DIR] [--strict] [--execute]
@@ -45,16 +54,13 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
+from pr_plan import check_plan, describe, id_key, owes_reason, problems, read_plan, read_queues
 from validate_spec import check as check_spec, owed_files
 
-REQUIRED_SECTIONS = ["Slices"]
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
 PROOF_RE = re.compile(r"^\**\s*Proof\s*\**\s*:\s*(.+)$", re.IGNORECASE)
 BUILD_RE = re.compile(r"^\**\s*Build\s*\**\s*:\s*(.+)$", re.IGNORECASE)
-SLICE_RE = re.compile(r"^#{2,4}\s+(S\d+)\s*:", re.IGNORECASE)
-SLICE_ITEM_RE = re.compile(r"^-\s*\[[ xX]\]\s*\**\s*(S\d+)\b\**\s*(.*)$")
-SLICE_GATE_RE = re.compile(r"^\**\s*Slice gate\s*\**\s*:\s*(.+)$", re.IGNORECASE)
-ID_IN_TEXT_RE = re.compile(r"(?<![\w-])([A-Z][A-Z0-9]*)-(\d+)(?:\s*(?:\.\.|\u2013|to)\s*(?:\1-)?(\d+))?")
+PR_GATE_RE = re.compile(r"^\**\s*(?:PR|Slice) gate\s*\**\s*:\s*(.+)$", re.IGNORECASE)
 
 
 def resolve_tasks(target, root):
@@ -116,47 +122,6 @@ def section_present(lines, name):
     return any(re.match(r"^#{1,4}\s+" + re.escape(name) + r"\b", ln.strip()) for ln in lines)
 
 
-def ids_in(text):
-    """Requirement IDs named in `text`; `COUNT-04..06` and `COUNT-04..COUNT-06` name a range."""
-    out = []
-    for m in ID_IN_TEXT_RE.finditer(text):
-        prefix, a, b = m.group(1), m.group(2), m.group(3)
-        width = len(a)
-        nums = range(int(a), int(b) + 1) if b and int(b) >= int(a) else [int(a)]
-        out += [f"{prefix}-{n:0{width}d}" for n in nums]
-    return out
-
-
-def parse_slices(lines):
-    """Return a dict: slice_id -> [requirement IDs it closes].
-
-    A slice is a list item (`- [ ] **S1** <title> - AUTH-01, AUTH-02`, its IDs on that line or an
-    indented `Closes:` line under it) or, in a tasks.md written before 4.8, a `### S1:` heading
-    with a `**Closes**:` field."""
-    slices, current = {}, None
-    for ln in lines:
-        stripped = ln.strip()
-        m = SLICE_ITEM_RE.match(stripped)
-        if m:
-            current = m.group(1).upper()
-            slices[current] = ids_in(m.group(2))
-            continue
-        m = SLICE_RE.match(stripped)
-        if m:
-            current = m.group(1).upper()
-            slices[current] = []
-            continue
-        if current is None:
-            continue
-        if re.match(r"^#{1,2}\s", stripped):
-            current = None
-            continue
-        fm = re.match(r"^\*{0,2}closes\*{0,2}\s*:\s*(.*)$", stripped, re.IGNORECASE)
-        if fm:
-            slices[current] += ids_in(fm.group(1))
-    return slices
-
-
 def check_proofs_owed(lines):
     """The checks the build is held to, each with the proof that settles it, the `Run` groups those
     proofs read, and the build commands: check_proofs.py and the completion gate read exactly these."""
@@ -187,8 +152,8 @@ def check_proofs_owed(lines):
             if rm.re is not RUN_PROOF_RE or not rm.group(2).strip("`").strip():
                 errors.append(f"{cid}: `run {rm.group(1)}` names no line after `|` - write the line the run prints "
                               f"when this test passes, pass marker included")
-    if not any(SLICE_GATE_RE.match(ln) for ln in stripped):
-        errors.append("no `Slice gate:` line - name the command that runs this feature's tests after each slice")
+    if not any(PR_GATE_RE.match(ln) for ln in stripped):
+        errors.append("no `PR gate:` line - name the command that runs this feature's tests after each PR")
     if not any(BUILD_RE.match(ln) for ln in stripped):
         errors.append("no `Build:` line - name the repo's build, type check, lint and whole test suite commands, `;`-separated "
                       "(or `Build: none - <why>`); check_proofs.py runs them")
@@ -200,41 +165,60 @@ def check(tasks_path):
         lines = f.read().splitlines()
     errors, warnings = [], []
 
-    for name in REQUIRED_SECTIONS:
-        if not section_present(lines, name):
-            errors.append(f"missing required section: ## {name}")
+    # A tasks.md written before 5.4 lists its work under `## Slices`.
+    if not (section_present(lines, "PRs") or section_present(lines, "Slices")):
+        errors.append("missing required section: ## PRs")
 
     owed_errors, owed_warnings = check_proofs_owed(lines)
     errors += owed_errors
     warnings += owed_warnings
 
-    slices = parse_slices(lines)
-    if not slices:
-        errors.append("no slices (### S1: ...) parsed - a tasks.md with no slice closes no requirement")
+    plan = read_plan(lines)
+    if not plan:
+        errors += problems(lines)
+        errors.append("no PRs (`- [ ] **PR1** ...`) parsed - a tasks.md with no PR closes no requirement")
         return errors, warnings
     spec = os.path.join(os.path.dirname(os.path.abspath(tasks_path)), "spec.md")
     spec_ids = []
     if os.path.isfile(spec):
         with open(spec, encoding="utf-8", errors="replace") as f:
-            spec_ids = requirement_ids([ln.strip() for ln in f.read().splitlines()])
-    def key(rid):  # COUNT-4 and COUNT-04 are one requirement
-        p, n = rid.rsplit("-", 1)
-        return p, int(n)
-    known = {key(r) for r in spec_ids}
+            spec_lines = f.read().splitlines()
+        spec_ids = requirement_ids([ln.strip() for ln in spec_lines])
+    known = {id_key(r) for r in spec_ids}
     closed = set()
-    for sid, ids in slices.items():
-        if not ids:
-            errors.append(f"{sid}: names no requirement ID - write the IDs it closes on its line")
-        for rid in ids:
-            if known and key(rid) not in known:
-                errors.append(f"{sid}: closes {rid}, which no criterion of spec.md starts with")
-        closed.update(key(r) for r in ids)
+    for pid, pr in plan.items():
+        if owes_reason(pr) or (pr["old"] and not pr["closes"]):
+            errors.append(f"{pid}: names no requirement ID - write the IDs it closes on its line"
+                          + ("" if pr["old"] else ", or `none: <why it is there>`"))
+        for rid in pr["closes"]:
+            if known and id_key(rid) not in known:
+                errors.append(f"{pid}: closes {rid}, which no criterion of spec.md starts with")
+        closed.update(id_key(r) for r in pr["closes"])
+    plan_errors, plan_warnings = check_plan(lines)
+    errors += plan_errors
+    warnings += plan_warnings
+    errors += named_test_files(lines)
     errors += must_never_mechanisms(os.path.dirname(os.path.abspath(tasks_path)))
     for rid in spec_ids:
-        if key(rid) not in closed:
-            errors.append(f"{rid}: no slice closes it - name it on the slice that delivers it")
+        if id_key(rid) not in closed:
+            errors.append(f"{rid}: no PR closes it - name it on the PR that finishes it")
 
     return errors, warnings
+
+
+TEST_FILE_RE = re.compile(r"[\w./-]*(?:[\w-]+\.(?:test|spec|e2e)\.\w+|\btest_\w+\.\w+|\w+_(?:test|spec)\.\w+)")
+
+
+def named_test_files(lines):
+    """With queues in parallel, a branch does not hold the test files of the others, so a `Run` or `PR gate`
+    command that names a file fails there."""
+    if sum(1 for q in read_queues(lines) if q.startswith("Queue")) < 2:
+        return []
+    stripped = [ln.strip() for ln in lines]
+    commands = [(f"Run {name}", cmd) for name, cmd in read_runs(stripped).items()]
+    commands += [("PR gate", m.group(1)) for m in map(PR_GATE_RE.match, stripped) if m]
+    return [f"`{name}` names the test file `{TEST_FILE_RE.search(cmd).group()}`, which the branches of the other queues do not "
+            f"have - select the tests by folder, pattern or tag" for name, cmd in commands if TEST_FILE_RE.search(cmd)]
 
 
 def _rows(path, heading):
@@ -413,7 +397,7 @@ def red_build(path, root):
             lines = output.strip().splitlines()
             first = next((ln for ln in lines if "error" in ln.lower()), lines[-1] if lines else "")
             errors.append(
-                f"Build is red before the first slice: `{cmd}` exit {code} - {first.strip()[:100]}. check_proofs.py "
+                f"Build is red before the first PR: `{cmd}` exit {code} - {first.strip()[:100]}. check_proofs.py "
                 f"and the gate hold the feature to this line, so name the repo's own build, type check and lint "
                 f"commands; if those are red before any change, tell the user and stop")
     return errors
@@ -428,7 +412,7 @@ def main(argv=None):
     p.add_argument("--root", default=".")
     p.add_argument("--strict", action="store_true")
     p.add_argument("--execute", action="store_true",
-                   help="Before the first slice: also require the spec and the tasks approved in the user's words, "
+                   help="Before the first PR: also require the spec and the tasks approved in the user's words, "
                         "and run the Build line once")
     args = p.parse_args(argv)
 
@@ -439,7 +423,7 @@ def main(argv=None):
               "project root.", file=sys.stderr)
         return 2
 
-    # With Tasks skipped there is no slice to check, and the review and the approvals still hold.
+    # With Tasks skipped there is no PR to check, and the review and the approvals still hold.
     errors, warnings = check(tasks_path) if tasks_path else ([], [])
     e, w = check_review(fdir)
     errors += e
@@ -464,6 +448,15 @@ def main(argv=None):
         print(f"  WARN  {w}")
     for e in errors:
         print(f"  ERROR {e}")
+    if tasks_path and not errors:
+        spec = os.path.join(fdir, "spec.md")
+        with open(tasks_path, encoding="utf-8", errors="replace") as f:
+            tasks_lines = f.read().splitlines()
+        spec_lines = []
+        if os.path.isfile(spec):
+            with open(spec, encoding="utf-8", errors="replace") as f:
+                spec_lines = f.read().splitlines()
+        print("\n".join(describe(tasks_lines, spec_lines)))
     fail = errors or (warnings and args.strict)
     print(f"\nvalidate_tasks: {len(errors)} error(s), {len(warnings)} warning(s) in {tasks_path or fdir}")
     return 1 if fail else 0

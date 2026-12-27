@@ -278,4 +278,4 @@ One row per spec `## Must never` row: the mechanism that prevents it - a guard i
 - **Draw both sides** - Today and After for each level that changes; a level that stays as it is earns neither
 - **Small components** - If component does 3+ things, split it
 - **Flag concerns inline** - Risks found during research go in Risks & Concerns with a mitigation
-- **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved, then the user approves the design, before the slices are written
+- **Read cold before Tasks** - A fresh sub-agent reads the plan; its findings are resolved, then the user approves the design, before the PRs are written

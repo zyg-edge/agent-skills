@@ -266,7 +266,7 @@ def commit_diff(root, staged=False):
 
 
 def check_tests(root, message, staged=False):
-    """A test is never weakened to make a slice pass: no test deleted, skipped or with assertions lost."""
+    """A test is never weakened to make a PR pass: no test deleted, skipped or with assertions lost."""
     files = commit_diff(root, staged)
     if not files:
         return []
@@ -299,7 +299,7 @@ def has_checks(path):
     if not os.path.isfile(path):
         return False
     with open(path, encoding="utf-8", errors="replace") as f:
-        return any(re.match(r"^#{1,4}\s+(Checks|Slices)\b", ln.strip()) for ln in f)
+        return any(re.match(r"^#{1,4}\s+(Checks|Slices|PRs)\b", ln.strip()) for ln in f)
 
 
 def unverified(root):

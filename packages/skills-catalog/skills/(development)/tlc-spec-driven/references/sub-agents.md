@@ -1,10 +1,10 @@
 # Sub-Agent Delegation
 
-The sub-agents: the plan reviewer, before Tasks ([review.md](review.md)), and during Execute the Verifier and the screens sub-agent. The slices are built in the main window, one at a time; a feature too big for one window is split into features, not handed to workers.
+The sub-agents: the plan reviewer, before Tasks ([review.md](review.md)), and during Execute the Verifier and the screens sub-agent. The PRs are built in the main window, one at a time; queues run in parallel in sessions the user starts, one each ([implement.md](implement.md) step 1), not in sub-agents.
 
 ## Verifier and screens sub-agent
 
-**Always-on, never prompted - once per feature.** After the last slice is committed, the main window
+**Always-on, never prompted - once per feature.** After the last PR is committed, the main window
 runs `check_proofs.py`, then dispatches two fresh sub-agents in parallel over the same `HEAD`: the
 Verifier ([validate.md](validate.md)) and, when a criterion cites a capture, the screens sub-agent
 ([verify-screens.md](verify-screens.md)). Neither is the author, and neither fixes anything. Each dispatch goes on tasks.md's
