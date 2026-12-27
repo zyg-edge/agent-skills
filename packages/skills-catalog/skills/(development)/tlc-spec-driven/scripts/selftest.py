@@ -1224,14 +1224,21 @@ def run_design_map():
     tell("what the script writes it reads back the same", not wrong and said(back) == said(read), str(wrong))
 
     # A slip in one cell or heading is refused, never read as something else.
-    for old, new in [("gone: the API charges", x) for x in ("gone - the API", "gone (API)", "gone; API", "deleted", "removed in May", "No longer exists", "None")] + [
-            ("same, but written on each charge", x) for x in ("unchanged", "no change", "same (more often)", "same as today", "same, but", "-- same")] + [
+    for old, new in [("gone: the API charges", x) for x in ("gone - the API", "gone (API)", "gone; API", "deleted", "removed in May", "No longer exists", "None", "goes away")] + [
+            ("same, but written on each charge", x) for x in ("unchanged", "no change", "same (more often)", "same as today", "as today", "same, but", "-- same")] + [
             ("| outside | - | Charges cards", f"| outside | {x} | Charges cards") for x in ("n/a", "none", "new", "--", "(new)", "")] + [
             ("| outside | - |", "| outside |"), ("### Services", "## Services"), ("### Services", "# Services"), ("### Services", "#### Services"),
             ("### Inside: API", "## Inside: API"), ("## What Changes", "### What Changes"), ("## What Changes", "# What Changes"),
             ("## What Changes", "## Changes"), ("After: One module", "After: x\nAfter: One module")]:
         _, wrong = read_design(DESIGN.replace(old, new, 1))
         tell(f"a slip is refused: {new!r} for {old!r}", old in DESIGN and bool(wrong), "nothing was refused")
+    honest = [("| Charges at once | |", f"| {x} | |") for x in (
+        "No longer waits for the job", "No longer polls; reads events", "Deleted orders stay visible", "Removed items are kept 30 days",
+        "Unchanged pages are skipped", "Same-day charges", "None of the requests wait", "Dropped messages are retried")] + [
+        ("| Waits for the job |", f"| {x} |") for x in ("New orders wait for the job", "Nothing is charged by day", "None of the cards are saved")]
+    for old, new in honest:
+        _, wrong = read_design(DESIGN.replace(old, new))
+        tell(f"an honest text is read: {new}", old in DESIGN and not wrong, str(wrong))
     guide = read_artifact(os.path.join(os.path.dirname(HERE), "references", "design.md"))
     filled = guide.split("````markdown", 1)[1].split("````", 1)[0]
     start = filled.index("### Inside: [")
@@ -1248,6 +1255,12 @@ def run_design_map():
     def drop_arrow(d, i, s):
         s["arrows"] = [a for a in s["arrows"] if (a["from"], a["to"]) != (i["API"], i["Store"])]
 
+    def drop_module(d, i, s):
+        inside = d["levels"]["in-api"]
+        inside["home"].remove(i["Saver"])
+        inside["arrows"] = [a for a in inside["arrows"] if i["Saver"] not in (a["from"], a["to"])]
+        del d["parts"][i["Saver"]]
+
     def twice(d, i, s):
         s["arrows"].append(dict(next(a for a in s["arrows"] if a["to"] == i["Store"]), id="arrow-2"))
 
@@ -1260,6 +1273,10 @@ def run_design_map():
         ("a deleted arrow is listed when design.md says it in other words", drop_arrow, DESIGN.replace("saves charges in", "saves each charge in"), True),
         ("a deleted arrow is listed when its part has a new name", drop_arrow, DESIGN.replace("| Store |", "| Ledger |"), True),
         ("a deleted arrow is done once design.md has none", drop_arrow, DESIGN.replace(gone_row, ""), False),
+        ("a deleted module is listed when its service has a new name", drop_module,
+         DESIGN.replace("API |", "Gateway |").replace("`API`", "Gateway").replace("Inside: API", "Inside: Gateway"), True),
+        ("a deleted module is done once design.md has none", drop_module,
+         "\n".join(x for x in DESIGN.splitlines() if "Saver" not in x), False),
         ("a second arrow with the same text is listed", twice, DESIGN, True),
         ("a second arrow with the same text is done once it is there", twice, DESIGN.replace(gone_row, gone_row * 2), False),
         ("a star in a name is no edit", star, DESIGN, False)]:

@@ -23,10 +23,13 @@ SAME_RE = re.compile(r"^same(?:\s*[,:;]?\s*but\s+(.*)|\s*[.]?)$", re.IGNORECASE)
 GONE_RE = re.compile(r"^(?:gone|removed)(?:\s*[.:,]\s*(.*))?$|^[-–—]$", re.IGNORECASE)
 NONE_RE = re.compile(r"^[-–—]$")
 # A cell that means new, gone or the same and is not written as such would be read as a change.
-NOT_TODAY_RE = re.compile(r"^\W*(?:(?:n/?a|none|new|nothing|nothing yet|does not exist|not there|not there yet|tbd|gone|same)\W*$|new\s*[(:;,–—-])|^[-–—]{2,}",
+NOT_TODAY_RE = re.compile(r"^\W*(?:(?:n/?a|none|new|nothing|nothing yet|does not exist|did not exist|not there|not there yet|tbd|gone|same)\W*$|new\s*[(:;,–—-])|^[-–—]{2,}",
                           re.IGNORECASE)
-NOT_AFTER_RE = re.compile(r"^\W*(?:same|unchanged|no changes?|not changed|gone|removed|deleted|dropped|no longer|none|n/?a|tbd)\b|^[-–—]+$|^[-–—]{2,}",
-                          re.IGNORECASE)
+NOT_AFTER_RE = re.compile(
+    r"^\W*(?:same|unchanged|no changes?|not changed|gone|goes away|removed|deleted|dropped|none|n/?a|tbd|(?:as|like) (?:today|before|now)"
+    r"|no longer (?:exists|there|used|needed))\W*$"
+    r"|^\W*(?:same|unchanged|no changes?|gone|removed|deleted|dropped|none)(?:\s*[(;:,–—]|\s+-|\s+(?:in|by|as|from|since|with)\b)"
+    r"|^[-–—]{2,}", re.IGNORECASE)
 BREAK_RE = re.compile(r"^(?:-{3,}|\*{3,}|_{3,})$")
 PART_HEAD, ARROW_HEAD = ["Part", "Kind", "Today", "After", "Watch out"], ["From", "To", "Today", "After", "With"]
 KINDS = ("person", "outside", "system", "service", "web", "database", "queue", "module")
@@ -283,9 +286,12 @@ def missing(base, design, current):
     old, new, have = rows_of(base), rows_of(design), rows_of(current)
     by_title = {v["title"].lower(): v for v in have.values()}
     todo, unsure = [], []
+    titles = {v["title"].lower() for v in list(old.values()) + list(new.values())}
+    renamed = any(t not in titles for t in by_title)  # a level the page never had may be one of its levels under a new name
     for key, was in old.items():
         now = new.get(key, {"title": was["title"], "rows": {}, "texts": was["texts"]})
-        here = by_title.get(now["title"].lower()) or by_title.get(was["title"].lower()) or {"rows": {}, "texts": {}}
+        found = by_title.get(now["title"].lower()) or by_title.get(was["title"].lower())
+        here = found or {"rows": {}, "texts": {}}
         lines, count = {}, lambda level, what: sum(1 for w, _ in level["rows"].values() if w == what)
         for what, line in here["rows"].values():
             lines.setdefault(what, []).append(line)
@@ -306,7 +312,7 @@ def missing(base, design, current):
                 came.append(after[1])
             elif after is None and left:
                 gone += lines[before[0]]
-            elif after is None and [w for w in lines if len(w) == len(before[0]) and w not in known]:
+            elif after is None and (not found and renamed or [w for w in lines if len(w) == len(before[0]) and w not in known]):
                 unsure.append(f"{was['title']}: {before[1]}")
         if gone or came:
             todo.append((now["title"], list(dict.fromkeys(gone)), list(dict.fromkeys(came))))
