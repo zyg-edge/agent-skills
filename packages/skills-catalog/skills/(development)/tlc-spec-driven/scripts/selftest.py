@@ -553,6 +553,7 @@ Proof: run unit | ✓ billing > suspends on a failed charge
 
 
 APPROVAL = '**Approved**: 2026-10-25 - user: "Aprovado, pode seguir."\n'
+MEDIUM = "**Size**: Medium - one rule and its test\n"
 REVIEW = ("# Billing Plan Review\n\n**Reviewer**: independent sub-agent (author != reviewer)\n\n## Findings\n\n"
           "| ID | Severity | Finding | Evidence | Resolution |\n| --- | --- | --- | --- | --- |\n"
           "| R1 | Major | no retry on a failed charge | src/billing.ts:42 | {resolution} |\n")
@@ -589,7 +590,7 @@ def run_design_stop():
             root = tempfile.mkdtemp(prefix="design-stop-")
             fdir = os.path.join(root, ".specs", "features", FEATURE)
             os.makedirs(fdir)
-            write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 0`\n")
+            write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + MEDIUM + "**Build**: `exit 0`\n")
             if mark is not None:
                 write_artifact(os.path.join(fdir, "design.md"),
                                "# Billing Design\n\n" + mark + "**Reviewed**: review.md\n\n## Components\n")
@@ -620,7 +621,9 @@ def run_design_stop():
             ("a Large size with no reason is refused", "**Size**: Large\n", ("tasks.md",), [], 1, "the size reads 'Large'"),
             ("a Large size in another shape is refused", "**Size**: Large (three services)\n", (), ["--execute"], 1,
              "the size reads 'Large (three services)'"),
-            ("a size inside a code block asks for no design.md", "```\n" + large + "```\n", (), ["--execute"], 0, "0 error"),
+            ("a size inside a code block is refused", "```\n" + large + "```\n", (), ["--execute"], 1, "the spec names no size"),
+            ("a size written as a bullet is refused", "- " + large, (), ["--execute"], 1, "the spec names no size"),
+            ("a spec with no size is refused", "", ("tasks.md",), [], 1, "the spec names no size"),
         ]:
             root = tempfile.mkdtemp(prefix="design-owed-")
             fdir = os.path.join(root, ".specs", "features", FEATURE)
@@ -654,7 +657,7 @@ def run_design_stop():
                 root = tempfile.mkdtemp(prefix="design-stop-")
                 fdir = os.path.join(root, ".specs", "features", FEATURE)
                 os.makedirs(fdir)
-                write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + sources)
+                write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + MEDIUM + sources)
                 write_artifact(os.path.join(fdir, "design.md"), "# Billing Design\n\n" + APPROVAL + mark)
                 write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", resolution))
                 write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL))
@@ -672,7 +675,7 @@ def run_design_stop():
         fdir = os.path.join(root, ".specs", "features", FEATURE)
         os.makedirs(fdir)
         os.makedirs(os.path.join(root, FEATURE))
-        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL)
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + MEDIUM)
         write_artifact(os.path.join(fdir, "tasks.md"), TASKS.replace("{approval}", APPROVAL).replace("`exit 0`", "`exit 3`")
                        .replace(" - BILL-02\n", "\n"))
         code, out = run_script("validate_tasks.py", FEATURE, "--root", root, cwd=root)
@@ -696,7 +699,7 @@ def run_design_stop():
             root = tempfile.mkdtemp(prefix="no-build-")
             fdir = os.path.join(root, ".specs", "features", FEATURE)
             os.makedirs(fdir)
-            write_artifact(os.path.join(fdir, doc), "# Billing\n\n" + APPROVAL + text)
+            write_artifact(os.path.join(fdir, doc), "# Billing\n\n" + APPROVAL + MEDIUM + text)
             early, _ = run_script("validate_tasks.py", FEATURE, "--root", root)
             code, out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute")
             shutil.rmtree(root, ignore_errors=True)
@@ -710,7 +713,7 @@ def run_design_stop():
         root = tempfile.mkdtemp(prefix="design-stop-")
         fdir = os.path.join(root, ".specs", "features", FEATURE)
         os.makedirs(fdir)
-        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 3`\n")
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + MEDIUM + "**Build**: `exit 3`\n")
         red, red_out = run_script("validate_tasks.py", "--root", root, "--execute")
         empty, _ = run_script("validate_tasks.py", "nothing-here", "--root", root)
         shutil.rmtree(root, ignore_errors=True)
@@ -729,7 +732,7 @@ def run_design_stop():
             for old, new in (("checks.md", "tasks.md"), ("plan.md", "spec.md")):
                 title, rest = read_artifact(os.path.join(fdir, old)).split("\n", 1)
                 os.remove(os.path.join(fdir, old))
-                write_artifact(os.path.join(fdir, new), f"{title}\n\n{APPROVAL}{rest}")
+                write_artifact(os.path.join(fdir, new), f"{title}\n\n{APPROVAL}{MEDIUM}{rest}")
             code, out = run("validate_verification", root)
             shutil.rmtree(root, ignore_errors=True)
             if code == want_code and (no_design in out) == (want_code == 1) \
@@ -1091,7 +1094,7 @@ def run_cleanups():
         shutil.copytree(HERE, copy, ignore=shutil.ignore_patterns("__pycache__"))
         fdir = os.path.join(root, ".specs", "features", FEATURE)
         os.makedirs(fdir)
-        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + "**Build**: `exit 0`\n")
+        write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + APPROVAL + MEDIUM + "**Build**: `exit 0`\n")
         for script, argv in [("validate_spec.py", [FEATURE]), ("validate_tasks.py", [FEATURE, "--execute"]),
                              ("check_proofs.py", [FEATURE]), ("validate_verification.py", [FEATURE]),
                              ("check_commit.py", ["feat: x"]), ("lessons.py", ["list"])]:
@@ -1260,7 +1263,7 @@ def run_tooling():
                 os.remove(os.path.join(fdir, old))
                 title, rest = text.split("\n", 1)
                 write_artifact(os.path.join(fdir, new),
-                               f"{title}\n\n**Approved**: 2026-10-25 - user: \"Aprovado, pode seguir.\"\n{rest}")
+                               f"{title}\n\n**Approved**: 2026-10-25 - user: \"Aprovado, pode seguir.\"\n{MEDIUM}{rest}")
             return root, fdir
 
         def edit(path, old, new):
@@ -1380,7 +1383,7 @@ def run_tooling():
                                f"| R1 | Major | design.md Components | no retry on a failed charge | src/billing.ts:42 | add one | {resolution} |\n")
             if "capture binds" in desc:
                 crit += "\n## Sources\n\n- ![card](captures/card.png) - binding - the card form\n"
-            write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + spec + crit)
+            write_artifact(os.path.join(fdir, "spec.md"), "# Billing Specification\n\n" + spec + MEDIUM + crit)
             write_artifact(os.path.join(fdir, "tasks.md"), tasks_md)
             code, out = run_script("validate_tasks.py", FEATURE, "--root", root, *argv)
             shutil.rmtree(root, ignore_errors=True)
@@ -1703,13 +1706,13 @@ def run_spec_tooling():
                 ok = False
                 print(f"  BROKEN  validate_spec.py: {desc} - expected exit={want_code} and {want_msg!r}, got {code}")
                 print("          " + out.strip().replace("\n", "\n          "))
-        # A spec approved before the size was asked for does not stop its build half way.
+        # A spec approved before the size was asked for says its size before the build goes on.
         write_artifact(os.path.join(fdir, "spec.md"),
                        SPEC.format(approval=approved, confirmed="y", open="none", answers=quoted).replace(SIZE, "", 1))
         write_artifact(os.path.join(fdir, "tasks.md"), TASKS.format(approval=approved).replace("BILL-02", "BILL-01"))
         code, out = run_script("validate_tasks.py", FEATURE, "--root", root, "--execute")
-        if code == 0:
-            print("  ok      validate_tasks.py --execute: an approved spec with no size still builds")
+        if code == 1 and "the spec names no size" in out:
+            print("  ok      validate_tasks.py --execute: an approved spec with no size is refused")
         else:
             ok = False
             print(f"  BROKEN  validate_tasks.py --execute: an approved spec with no size - got {code}: {out.strip()[:300]}")

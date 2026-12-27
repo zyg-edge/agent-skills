@@ -20,7 +20,7 @@ What it checks:
   ERROR  - a browser proof that names no `.running.png`, or one that is not on disk
   ERROR  - a `walk` proof and no `**Walked:**` line in the Handoff
   ERROR  - screens.md with no `**Round**:` line, or a round past 2
-  ERROR  - spec.md says Large or Complex and design.md or tasks.md is missing, or its size cannot be read
+  ERROR  - spec.md says Large or Complex and design.md or tasks.md is missing, or its size is missing or cannot be read
   ERROR  - spec.md, design.md or tasks.md with no `**Approved**: <date> - user: "<their words>"` line
   WARN   - the report says self-verified (author == verifier: a degraded gate)
   WARN   - verification.md's git history names its `**Proofs**` at more than one commit: a second
