@@ -64,6 +64,7 @@ An approach the talk adds behavior to changes the spec: write the criterion, and
 
 - **A level where nothing is added, changed or removed is left out**: no row, no diagram, no "none" line. Code is not a level: signatures go under Components, shapes under Data Models.
 - **One row per level, one diagram per row.** The row names every part added, changed or removed, and the diagram draws those parts plus the neighbours they talk to directly, and nothing further away.
+- **Compare with the code from before the feature.** When part of it is built already - the feature grew, and owes a design only now - that part is still listed and drawn, marked `(new, built)`, `(changed, built)` or `(removed, built)`. The user approves the whole feature, not only what is left.
 - **Mark each part in words**, `(new)`, `(changed)` or `(removed)`, so the diagram reads without its colours. A neighbour that stays as it is has no mark. A new, changed or removed connection carries the same mark on its arrow.
 - **Order of calls:** add a `sequenceDiagram` only when the order or a failure branch is a decision the reader has to approve.
 

@@ -21,7 +21,7 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - with --execute: spec.md still holds a Confirmed n assumption after its approval
   ERROR  - design.md has no `**Approved**: <date> - user: "<their words>"`; with --execute, spec.md and tasks.md too
   ERROR  - spec.md says `**Size**: Large` or `Complex` and there is no design.md; with --execute, no tasks.md either
-  ERROR  - spec.md has a `**Size**:` line this script cannot read, which could hide a Large feature
+  ERROR  - spec.md has no `**Size**:` line, or one this script cannot read, which could hide a Large feature
   ERROR  - with --execute and no tasks.md: spec.md has no `**Build**:` line
   ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first slice
 

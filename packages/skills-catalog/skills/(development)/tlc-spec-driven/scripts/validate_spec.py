@@ -199,15 +199,13 @@ def check_size(lines):
 
 def owed_files(fdir, names):
     """An error for each of `names` that a Large or Complex feature owes the user and has not written, or
-    for a size nobody can read. Each stop hangs on its file, so a file never written would skip its stop
-    in silence. A spec with no size line at all was written before 5.2 and owes nothing here."""
+    for a size that is missing or that nobody can read. Each stop hangs on its file, so a file never
+    written would skip its stop in silence. A Small feature has no spec.md and owes nothing."""
     spec = os.path.join(fdir, "spec.md")
     if not os.path.isfile(spec):
         return []
     with open(spec, encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()
-    if size_line(lines) is None:
-        return []
     if check_size(lines):
         return [f"spec.md: {e}" for e in check_size(lines)]
     size = size_of(lines)

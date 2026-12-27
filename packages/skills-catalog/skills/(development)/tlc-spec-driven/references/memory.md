@@ -172,7 +172,7 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | `design.md` reading `**Reviewed**: dispatched` | wait for review.md, then resolve every finding |
 | `design.md` still being written: a section of the design missing, or a `[placeholder]` left in it | Design: finish it first, then the review when one is owed, then the design stop |
 | `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
-| no `design.md` and the size is Large or Complex, even with slices already built | Design: write it from the spec and the code as it stands, then the design stop |
+| no `design.md` and the size is Large or Complex, even with slices already built | Design, for the whole feature: what is built already counts as a change ([design.md](design.md) step 2), then the design stop |
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
 | an open slice | Execute it; one whose commit is on the branch is done - mark it |
