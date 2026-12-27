@@ -108,7 +108,7 @@ A PR is done when the tests named after its IDs pass, the PR gate passes and no 
 
 The script reads every line under `## PRs` and refuses one it does not know, so keep notes and code blocks in other sections.
 
-A `tasks.md` approved with slices (`**S1**`) is built as it is: read each slice as a PR.
+A `tasks.md` with slices (`**S1**`) whose build is under way goes on as it is: read each slice as a PR. With no slice checked off yet, it owes the split like any plan: do step 4, and write it as queues.
 
 ### 6. Validate before presenting (MANDATORY)
 

@@ -174,7 +174,7 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
 | no `design.md` and the size is Large or Complex, even with PRs already built | Design, for the whole feature: what is built already counts as a change ([design.md](design.md) step 2), then the design stop |
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
-| `tasks.md` with no `**Split agreed**:` line (one with slices owes none) | show the split and stop |
+| `tasks.md` with no `**Split agreed**:` line (one with a slice checked off owes none) | show the split and stop |
 | `tasks.md` with no `**Approved**:` line | present the tasks and stop |
 | the last PR checked off finishes a user story, and another PR of your queue is open | the checkpoint (implement.md step 7), then Execute the open PR |
 | an open PR in your queue | Execute it; one whose commit is on the branch is done - mark it |

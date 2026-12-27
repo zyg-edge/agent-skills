@@ -31,8 +31,8 @@ sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 SECTION_RE = re.compile(r"^##\s+PRs\s*$", re.IGNORECASE)
 QUEUE_RE = re.compile(r"^###\s+(Base\s+\d+|Queue\s+[A-Z]|Finish)\s*(?::\s*(.*))?$", re.IGNORECASE)
-# What was meant as a queue heading, at any level or in bold.
-LOOSE_QUEUE_RE = re.compile(r"^(?:#{1,6}\s*|\*\*\s*)(?:Base\s+\d+|Queue\s+\w+|Finish)\b", re.IGNORECASE)
+# What was meant as a queue heading, at any level. A bold line in another section is a note.
+LOOSE_QUEUE_RE = re.compile(r"^#{1,6}\s*(?:Base\s+\d+|Queue\s+\w+|Finish)\b", re.IGNORECASE)
 FIELD_RE = re.compile(r"^\**(Needs|Service|Lines|Tasks|Where|Gate also runs)\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
 QUEUE_NAME_RE = re.compile(r"(Base\s+\d+|Queue\s+[A-Z]|Finish)", re.IGNORECASE)
 AGREED_RE = re.compile(
@@ -41,7 +41,10 @@ AGREED_RE = re.compile(
 ITEM_RE = re.compile(r"^-\s*\[([ xX])\]\s*\**\s*((?:PR|S)\d+)\b\**\s*(.*)$")
 HEADING_RE = re.compile(r"^#{2,4}\s+(S\d+)\s*:", re.IGNORECASE)
 CLOSES_RE = re.compile(r"^\*{0,2}closes\*{0,2}\s*:\s*(.*)$", re.IGNORECASE)
-SIZE_LIMIT_RE = re.compile(r"^\**\s*PR size\s*\**\s*:\s*\**\D{0,12}(\d+)", re.IGNORECASE)
+NUMBER = r"\d{1,3}(?:[,. ]\d{3})+(?!\d)|\d+(?:\.\d+)?\s*k\b|\d+"  # 1200, 1,200, 1.200, 1 200 and 1.2k
+# One number, then any note. A range or a decimal is not one number.
+LINES_RE = re.compile(r"^(?:~|about|around|\s)*(" + NUMBER + r")(?![\w%])(?!\s*(?:[-–—.,/]|to\b|or\b)?\s*\d)", re.IGNORECASE)
+SIZE_LIMIT_RE = re.compile(r"^\**\s*PR size\s*\**\s*:\s*\**\D{0,12}(" + NUMBER + ")", re.IGNORECASE)
 NONE_RE = re.compile(r"\bnone\s*[:–—-]\s*[^\s\[]", re.IGNORECASE)
 ID_IN_TEXT_RE = re.compile(r"(?<![\w-])([A-Z][A-Z0-9]*)-(\d+)(?:\s*(?:\.\.|–|to)\s*(?:\1-)?(\d+))?")
 
@@ -61,6 +64,12 @@ def id_key(rid):
     """COUNT-4 and COUNT-04 are one requirement."""
     prefix, n = rid.rsplit("-", 1)
     return prefix, int(n)
+
+
+def _number(text):
+    """1200 for `1,200` and for `1.2k`."""
+    text = text.strip().lower()
+    return round(float(text[:-1]) * 1000) if text.endswith("k") else int(re.sub(r"\D", "", text))
 
 
 def _queue_name(text):
@@ -159,11 +168,13 @@ def _read(lines):
                     refuse(number, part.strip(), f"- {current_id} has a `{name}:` already")
                 else:
                     seen.add((current_id, name))
-                    size = re.match(r"~?\s*(?:about\s+)?(\d+)\b", value)
+                    size = LINES_RE.match(value)
                     if name == "Service" and value and not value.startswith("["):
                         current["service"] = value
                     elif name == "Lines" and size:
-                        current["size"] = int(size.group(1))
+                        current["size"] = _number(size.group(1))
+                    elif name == "Lines" and re.search(r"\d", value) and "[" not in value:
+                        refuse(number, part.strip(), "is not one number of lines - write `Lines: ~150`")
         elif not (key in ("Tasks", "Where", "Gate also runs") and current is not None):
             refuse(number, ln, "is not read - a queue is `### Queue A: <title>`, a PR `- [ ] **PR1** <title>`, and under a PR "
                                "each line starts with `Service:`, `Lines:`, `Tasks:`, `Where:` or `Gate also runs:`")
@@ -205,7 +216,7 @@ def makes_large(lines):
 
 def size_limit(lines):
     """The number on the `**PR size**:` line, or None."""
-    return next((int(m.group(1)) for m in (SIZE_LIMIT_RE.match(ln.strip()) for ln in lines) if m), None)
+    return next((_number(m.group(1)) for m in (SIZE_LIMIT_RE.match(ln.strip()) for ln in lines) if m), None)
 
 
 def _kind(queue):
@@ -216,14 +227,19 @@ def check_plan(lines):
     """(errors, warnings) for the queues, the PRs in them and their size. Old slices owe none of it."""
     plan, queues, wrong = _read(lines)
     new = {pid: pr for pid, pr in plan.items() if not pr["old"]}
+    agreed = any(AGREED_RE.match(ln.strip()) for ln in lines)
     if not new:
+        # A build under way goes on as it is. A slice checked off is what shows it is under way.
+        if plan and not agreed and not any(pr["done"] for pr in plan.values()):
+            wrong = wrong + ["the plan lists slices and has no `**Split agreed**: <YYYY-MM-DD> - user: \"<their words>\"` line - "
+                             "divide the work into queues (references/tasks.md step 4), show the user the split, and stop"]
         return wrong, []
     errors, warnings, closers = list(wrong), [], {}
     limit = size_limit(lines)
     if limit is None:
         errors.append("no `**PR size**:` line - write the repo's limit in lines and where it says so, or 200 when it "
                       "names none")
-    if not any(AGREED_RE.match(ln.strip()) for ln in lines):
+    if not agreed:
         errors.append("no `**Split agreed**: <YYYY-MM-DD> - user: \"<their words>\"` line - show the user the four "
                       "answers and the queues, and stop; never write the agreement yourself")
 
