@@ -91,7 +91,8 @@ STYLE = """
 --done-fg:#08211c;--ready:#f3b255;--ready-bg:#3a2a10;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1080px;margin:0 auto;padding:32px 16px 56px;display:grid;gap:36px}
+main{max-width:1080px;margin:0 auto;padding-block:32px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));
+padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:36px}
 main>*{min-width:0}h1,h2,h3,p,ol,ul{margin:0}
 h1{font-size:28px;line-height:1.2;overflow-wrap:anywhere}h2{font-size:20px}h3{font-size:15px}
 header,section{display:grid;gap:12px}.muted{color:var(--muted)}
@@ -180,17 +181,20 @@ def page(feature, lines, spec_lines):
     data = json.dumps({"steps": steps, "names": names}).replace("<", "\\u003c")
     total = sum(pr["size"] or 0 for pr in plan.values())
     what = f"{len(plan)} PRs, about {total} lines, in " if plan else ""
+    # No html, head or body tags: the browser adds them, and a host that wraps the page in its own keeps it valid.
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{esc(feature)} PR plan</title>
-<style>{STYLE}</style></head><body><main>
+<style>{STYLE}</style>
+<main>
 <header><h1>{esc(feature)} PR plan</h1>
 <p>{what}{count["Base"]} base queue{"" if count["Base"] == 1 else "s"} and {count["Queue"]} feature queue{"" if count["Queue"] == 1 else "s"}. {"Line counts are estimates." if plan else ""}</p></header>
 <section><h2>What can merge, and when</h2><div class="steps" role="group" aria-label="Merge step">{buttons}</div>
 <p id="say" aria-live="polite"></p><div class="board">{"".join(board)}</div></section>
 {f'<section><h2>Why it is divided this way</h2><dl>{why}</dl></section>' if why else ""}
 {f'<section><h2>When each goal is done</h2><ul>{ends}</ul></section>' if ends else ""}
-</main><script type="application/json" id="plan">{data}</script><script>{SCRIPT}</script></body></html>
+</main><script type="application/json" id="plan">{data}</script><script>{SCRIPT}</script>
 """
 
 
