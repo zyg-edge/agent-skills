@@ -64,7 +64,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 | ----------- | ------------------------ | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
 | **Small**   | ≤3 files, one sentence   | One-liner spec (inline)                                 | Skip                                            | Skip                          | Implement + verify inline                             |
 | **Medium**  | Clear feature, ≤3 PRs    | Spec (brief)                                            | Skip - design inline                            | Skip - PRs implicit           | Implement + verify                                    |
-| **Large**   | More than 3 PRs          | Full spec + requirement IDs                             | What changes, per level + components            | PRs + checks                  | Implement + verify per PR                             |
+| **Large**   | More than 3 PRs          | Full spec + requirement IDs                             | Today and after, per level + components         | PRs + checks                  | Implement + verify per PR                             |
 | **Complex** | Ambiguity, new domain    | Full spec + [discuss gray areas](references/discuss.md) | [Research](references/design.md) + architecture | PRs + checks                  | Implement + [interactive UAT](references/validate.md) |
 
 **Rules:**
@@ -98,7 +98,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
         ├── spec.md          # Size, Must never, External behavior, criteria each starting with its ID, Answers quoted, Differences from the source, Sources
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
-        ├── design.md        # What is added, changed and removed per level, components, and the mechanism behind each Must never row (only for Large/Complex)
+        ├── design.md        # Today and after for each level that changes, what it means for the existing parts, components, and the mechanism behind each Must never row (only for Large/Complex)
         ├── review.md        # the cold reviewer's findings, each resolved
         ├── tasks.md         # Gate, Run and Build lines; the split, the queues and their PRs; ## Handoff
         ├── proofs.md        # written by check_proofs.py: every proof at HEAD, and each run's output
