@@ -58,7 +58,8 @@ A new `## Testing` is shown to the user with the PRs and is confirmed by the sam
 
 Each requirement is proven by a test whose name starts with its ID: `BILL-02 suspends the account on a failed charge`. A requirement with several cases gets several tests, each named with the ID. There is no list of checks to write: `check_proofs.py` reads the IDs from the criteria in spec.md, runs each `**Run <name>**:` line once at the end, and passes a requirement when a line of a green run names its ID.
 
-- **A `Run` line runs the feature's tests and prints each test's name.** Many runners print only a summary for passing tests when the output is not a terminal; give the line a reporter that lists them (verbose, spec, or junit written to stdout - for example `bun test --reporter=junit --reporter-outfile=/dev/stdout <files>`). Discover the flag from the repo's runner, then run the line once to see the names.
+- **A `Run` line runs the feature's tests and prints each test's name.** Many runners print only a summary for passing tests when the output is not a terminal; give the line a reporter that lists them (verbose, spec, or junit written to stdout - for example `bun test --reporter=junit --reporter-outfile=/dev/stdout <folder>`). Discover the flag from the repo's runner, then run the line once to see the names.
+- **A `Run` line and the PR gate find the tests, they never list them.** Select by folder, name pattern or tag. The branch of one queue does not hold the test files of another, so a command that names files fails there. The command also has to pass before the first test exists; many runners have a flag for that.
 - **Runs go one at a time.** `check_proofs.py` never runs two `Run` lines side by side, so tests that share a database or a port stay safe.
 - **`**PR gate**:`** is the command that runs the feature's tests after each PR; a PR that needs more (a regression file it changes) says so on its own line.
 - **`**Build**:`** names the repo's build, type check and lint commands and its whole test command (the one CI runs, every existing test included), `;`-separated - a feature's own tests never show that it broke a test it did not touch. `**Build**: none - <why>` only when there are none.
@@ -105,6 +106,8 @@ One list item per PR: the title, then the IDs it finishes (`COUNT-04..06` names 
 
 A PR is done when the tests named after its IDs pass, the PR gate passes and no existing test was removed or skipped. That holds for every PR, so it is not written under each one.
 
+The script reads every line under `## PRs` and refuses one it does not know, so keep notes and code blocks in other sections.
+
 A `tasks.md` approved with slices (`**S1**`) is built as it is: read each slice as a PR.
 
 ### 6. Validate before presenting (MANDATORY)
@@ -125,8 +128,8 @@ Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of wo
 **Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
 **Split agreed**: [written when the user agrees to the split - YYYY-MM-DD - user: "their words"]
 **PR size**: [200] - [what counts, and where the repo says so]
-**PR gate**: `[the command that runs this feature's tests]`
-**Run all**: `[the command that runs this feature's tests and prints each test's name]`
+**PR gate**: `[the command that finds and runs this feature's tests, by folder, pattern or tag]`
+**Run all**: `[the command that finds this feature's tests, by folder, pattern or tag, and prints each test's name]`
 **Build**: `[build]; [type check]; [lint]; [whole test suite]`
 
 ## Split

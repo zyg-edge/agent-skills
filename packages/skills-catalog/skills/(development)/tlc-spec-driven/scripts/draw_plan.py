@@ -11,7 +11,7 @@ Usage:
   python3 <skill-dir>/scripts/draw_plan.py [tasks.md path | feature name] [--root DIR] [--out FILE]
 
 Writes pr-plan.html beside tasks.md unless --out names another file, and prints the text drawing.
-Exit codes: 0 drawn, 1 nothing to draw (no queue in the file), 2 usage error.
+Exit codes: 0 drawn, 1 nothing to draw, or a line it cannot read, 2 usage error.
 """
 
 import argparse
@@ -23,7 +23,7 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
-from pr_plan import describe, goal_ends, read_plan, read_queues
+from pr_plan import describe, goal_ends, problems, read_plan, read_queues
 from validate_tasks import resolve_tasks
 
 ANSWER_RE = re.compile(r"^\d+\.\s+\**([^*:]+?)\**\s*:\s*\**\s*(.+)$")
@@ -207,6 +207,10 @@ def main(argv=None):
     if os.path.isfile(spec):
         with open(spec, encoding="utf-8", errors="replace") as f:
             spec_lines = f.read().splitlines()
+    wrong = problems(lines)
+    if wrong:
+        print("draw_plan: the drawing would not match the file\n" + "\n".join(f"  ERROR {w}" for w in wrong))
+        return 1
     if not read_queues(lines):
         print("draw_plan: no `### Base 1:` or `### Queue A:` heading in the file - nothing to draw")
         return 1

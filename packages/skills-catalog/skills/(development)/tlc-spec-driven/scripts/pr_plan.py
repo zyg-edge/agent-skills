@@ -29,7 +29,11 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
-QUEUE_RE = re.compile(r"^###\s+(Base\s+\d+|Queue\s+[A-Z]|Finish)\b\s*:?\s*(.*)$", re.IGNORECASE)
+SECTION_RE = re.compile(r"^##\s+PRs\s*$", re.IGNORECASE)
+QUEUE_RE = re.compile(r"^###\s+(Base\s+\d+|Queue\s+[A-Z]|Finish)\s*(?::\s*(.*))?$", re.IGNORECASE)
+# What was meant as a queue heading, at any level or in bold.
+LOOSE_QUEUE_RE = re.compile(r"^(?:#{1,6}\s*|\*\*\s*)(?:Base\s+\d+|Queue\s+\w+|Finish)\b", re.IGNORECASE)
+FIELD_RE = re.compile(r"^\**(Needs|Service|Lines|Tasks|Where|Gate also runs)\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
 QUEUE_NAME_RE = re.compile(r"(Base\s+\d+|Queue\s+[A-Z]|Finish)", re.IGNORECASE)
 AGREED_RE = re.compile(
     r"^\**\s*Split agreed\s*\**\s*:\s*\**\s*\d{4}-\d{2}-\d{2}\b.*\buser\s*:\s*[\"\u201c][^\"\u201d]*\S[^\"\u201d]*[\"\u201d]",
@@ -59,22 +63,15 @@ def id_key(rid):
     return prefix, int(n)
 
 
-def _named(field, text):
-    m = re.search(r"\b" + field + r"\s*:\s*([^;]*)", text, re.IGNORECASE)
-    return m.group(1).strip() if m else None
-
-
 def _queue_name(text):
     return " ".join(text.split()).title()
 
 
 def _needs(text):
-    """The names on a `Needs:` line, [] for `nothing`, None when it is empty or left as the template. What is
-    no queue name stays as written, so check_plan can refuse it instead of losing it."""
-    names = [n.strip(" .`*") for n in re.split(r",|;|&|\band\b", re.sub(r"\([^)]*\)", "", text), flags=re.IGNORECASE)]
+    """The names on a `Needs:` line; [] for `nothing`. What is no queue name stays as written, brackets and
+    all, so check_plan refuses it instead of losing it."""
+    names = [n.strip(" .`*") for n in re.split(r",|&|\band\b", text, flags=re.IGNORECASE)]
     names = [n for n in names if n]
-    if not names or names[0].startswith("["):
-        return None
     if len(names) == 1 and re.fullmatch(r"nothing|none", names[0], re.IGNORECASE):
         return []
     return [_queue_name(n) if QUEUE_NAME_RE.fullmatch(n) else n for n in names]
@@ -87,51 +84,123 @@ def read_plan(lines):
 
 
 def read_queues(lines):
-    """{name: {title, needs}} for each `###` queue heading; `needs` is None with no `Needs:` line."""
+    """{name: {title, needs}} for each queue heading; `needs` is None with no `Needs:` line."""
     return _read(lines)[1]
 
 
+def problems(lines):
+    """What the script cannot read in the plan. A line it skipped would change the plan in silence."""
+    return _read(lines)[2]
+
+
+def _entry(pid, title, done, queue):
+    return {"done": done, "old": pid.startswith("S"), "queue": queue, "closes": ids_in(title),
+            "none": bool(NONE_RE.search(title)), "service": None, "size": None}
+
+
 def _read(lines):
-    """(plan, queues, the PRs and queue headings listed twice): a second one would hide the first."""
-    plan, queues, twice, current, queue, in_fence = {}, {}, [], None, None, False
+    """(plan, queues, problems). A file with a `## PRs` section is read strictly; one without lists slices."""
+    if not any(SECTION_RE.match(ln.strip()) for ln in lines):
+        return _read_slices(lines)
+    plan, queues, wrong, seen = {}, {}, [], set()
+    current, queue, inside, fence = None, None, False, None
+
+    def refuse(number, text, why):
+        wrong.append(f"line {number}: `{text[:60]}` {why}")
+
+    for number, ln in enumerate((x.strip() for x in lines), 1):
+        if ln.startswith("```"):
+            fence = None if fence else number
+            if inside and fence:
+                refuse(number, ln, "opens a code block in `## PRs` - nothing in it would be read")
+            continue
+        if fence or not ln or re.fullmatch(r"-{3,}", ln):
+            continue
+        if re.match(r"^##\s", ln) and not LOOSE_QUEUE_RE.match(ln):
+            inside, current, queue = SECTION_RE.match(ln) is not None, None, None
+            continue
+        item = ITEM_RE.match(ln)
+        if not inside:
+            if LOOSE_QUEUE_RE.match(ln) or item:
+                refuse(number, ln, "stands outside `## PRs` - queues are `###` headings and PRs list items inside that section")
+            continue
+        q = QUEUE_RE.match(ln)
+        if q:
+            queue, current = _queue_name(q.group(1)), None
+            if queue in queues:
+                wrong.append(f"{queue}: is listed twice - give each queue its own name")
+            queues[queue] = {"title": (q.group(2) or "").strip(), "needs": None}
+            continue
+        if item and item.group(2).startswith("PR"):
+            pid = item.group(2)
+            if pid in plan:
+                wrong.append(f"{pid}: is listed twice - give each PR its own number")
+            current = plan[pid] = _entry(pid, item.group(3), item.group(1) != " ", queue)
+            current_id = pid
+            continue
+        m = FIELD_RE.match(ln)
+        key = m.group(1).capitalize() if m else ""
+        if key == "Needs":
+            if current is not None or queue is None:
+                refuse(number, ln, "- `Needs:` goes right under the heading of a queue, before its PRs")
+            elif queues[queue]["needs"] is not None:
+                refuse(number, ln, f"- {queue} has a `Needs:` line already; write one")
+            elif not m.group(2).strip(" *"):
+                refuse(number, ln, "names nothing - write the bases, or `Needs: nothing`")
+            else:
+                queues[queue]["needs"] = _needs(m.group(2))
+        elif key in ("Service", "Lines") and current is not None:
+            for part in ln.split(";"):
+                f = FIELD_RE.match(part.strip())
+                name, value = (f.group(1).capitalize(), f.group(2).strip(" `*")) if f else ("", "")
+                if name not in ("Service", "Lines"):
+                    refuse(number, part.strip(), "is not read here - this line holds `Service:` and `Lines:` only")
+                elif (current_id, name) in seen:
+                    refuse(number, part.strip(), f"- {current_id} has a `{name}:` already")
+                else:
+                    seen.add((current_id, name))
+                    size = re.match(r"~?\s*(?:about\s+)?(\d+)\b", value)
+                    if name == "Service" and value and not value.startswith("["):
+                        current["service"] = value
+                    elif name == "Lines" and size:
+                        current["size"] = int(size.group(1))
+        elif not (key in ("Tasks", "Where", "Gate also runs") and current is not None):
+            refuse(number, ln, "is not read - a queue is `### Queue A: <title>`, a PR `- [ ] **PR1** <title>`, and under a PR "
+                               "each line starts with `Service:`, `Lines:`, `Tasks:`, `Where:` or `Gate also runs:`")
+    if fence:
+        wrong.append(f"line {fence}: a code block opens and never closes - everything after it is lost")
+    return plan, queues, wrong
+
+
+def _read_slices(lines):
+    """A tasks.md from before 5.4: slices, read as they always were."""
+    plan, current, in_fence = {}, None, False
     for ln in (x.strip() for x in lines):
         if ln.startswith("```"):
             in_fence = not in_fence
             continue
         if in_fence:
             continue
-        q = QUEUE_RE.match(ln)
-        if q:
-            queue, current = _queue_name(q.group(1)), None
-            twice += [queue] if queue in queues else []
-            queues[queue] = {"title": q.group(2).strip(), "needs": None}
-            continue
         item, heading = ITEM_RE.match(ln), HEADING_RE.match(ln)
         if item or heading:
             pid = (item.group(2) if item else heading.group(1)).upper()
-            title = item.group(3) if item else ""
-            twice += [pid] if pid in plan else []
-            current = plan[pid] = {
-                "done": bool(item and item.group(1) != " "), "old": pid.startswith("S"), "queue": queue,
-                "closes": ids_in(title), "none": bool(NONE_RE.search(title)), "service": None, "size": None}
-            continue
-        if re.match(r"^#{1,3}\s", ln):
-            current = queue = None
-            continue
-        if current is None:
-            m = re.match(r"^\**Needs\**\s*:\s*\**(.*)$", ln, re.IGNORECASE) if queue else None
-            if m:
-                queues[queue]["needs"] = _needs(m.group(1))
-            continue
-        closes = CLOSES_RE.match(ln)
-        if closes:
-            current["closes"] += ids_in(closes.group(1))
-        service, size = _named("Service", ln), _named("Lines", ln)
-        if service and not service.startswith("["):
-            current["service"] = service.strip("`* ")
-        if size is not None and re.search(r"\d+", size):
-            current["size"] = int(re.search(r"\d+", size).group())
-    return plan, queues, twice
+            current = plan[pid] = _entry(pid, item.group(3) if item else "", bool(item and item.group(1) != " "), None)
+        elif re.match(r"^#{1,2}\s", ln):
+            current = None
+        elif current is not None and CLOSES_RE.match(ln):
+            current["closes"] += ids_in(CLOSES_RE.match(ln).group(1))
+    return plan, {}, [] if not any(pid.startswith("PR") for pid in plan) else [
+        "the PRs stand under no `## PRs` section - put the queues and their PRs under one"]
+
+
+LARGE_ABOVE = 3  # PRs in the base, the queues and the finish together, or slices (SKILL.md, Auto-Sizing)
+
+
+def makes_large(lines):
+    """`5 PRs` when the plan alone makes the feature Large, or None."""
+    plan = read_plan(lines)
+    word = "slices" if any(pr["old"] for pr in plan.values()) else "PRs"
+    return f"{len(plan)} {word}" if len(plan) > LARGE_ABOVE else None
 
 
 def size_limit(lines):
@@ -145,12 +214,11 @@ def _kind(queue):
 
 def check_plan(lines):
     """(errors, warnings) for the queues, the PRs in them and their size. Old slices owe none of it."""
-    plan, queues, twice = _read(lines)
+    plan, queues, wrong = _read(lines)
     new = {pid: pr for pid, pr in plan.items() if not pr["old"]}
     if not new:
-        return [], []
-    errors, warnings, closers = [], [], {}
-    errors += [f"{name}: is listed twice - give each PR and each queue its own name" for name in dict.fromkeys(twice)]
+        return wrong, []
+    errors, warnings, closers = list(wrong), [], {}
     limit = size_limit(lines)
     if limit is None:
         errors.append("no `**PR size**:` line - write the repo's limit in lines and where it says so, or 200 when it "
