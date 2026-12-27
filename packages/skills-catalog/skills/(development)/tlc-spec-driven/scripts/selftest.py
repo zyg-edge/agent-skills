@@ -937,12 +937,18 @@ Needs: Base 1
 """
     for desc, tasks, want_code, want_text, want_page, no_page in [
         ("a plan is drawn as text and as a page", STACK, 0, "Queue A: PR4 <- PR5",
-         ['data-card="PR4"', '"Queue A": {"waits": ["Base 1", "Base 2"], "prs": ["PR4", "PR5"]}', '"Queue B": {"waits": ["Base 2"], "prs": ["PR6"]}', "Read the products: after PR5"], "SHOP-0"),
+         ['"id": "Queue A", "title": "the products", "waits": ["Base 1", "Base 2"], "prs": [{"id": "PR4", "title": "Store the products"',
+          '"id": "Queue B", "title": "the brand", "waits": ["Base 2"]', '"title": "Read the products", "after": ["PR5"], "queues": ["Queue A"]',
+          "<title>Billing PR queues</title>"], "SHOP-0"),
         ("a split with no PR yet is drawn", split, 0, "Queue A: the <products>  (after Base 1)",
-         ['"Queue A": {"waits": ["Base 1"], "prs": []}', "the &lt;products&gt;", "products &amp; brand"], "<products>"),
-        ("a title cannot close the script", STACK.replace("Fetch a page", "</script><b>x"), 0, "", ["&lt;/script&gt;"], "</script><b>"),
+         ['"id": "Queue A", "title": "the \\u003cproducts>", "waits": ["Base 1"], "prs": []', "products & brand"], "<products>"),
+        ("the estimate leaves a queue's name once its PRs are listed", STACK.replace("Queue B: the brand", "Queue B: the brand (about 2 PRs)"), 0, "Queue B: PR6",
+         ['"id": "Queue B", "title": "the brand", "waits"'], "about 2 PRs"),
+        ("the estimate stays while there is no PR", split.replace("### Queue A: the <products>", "### Queue A: products (about 3 PRs)"), 0,
+         "products (about 3 PRs)", ['"title": "products (about 3 PRs)"'], "\0"),
+        ("a title cannot close the script", STACK.replace("Fetch a page", "</script><b>x"), 0, "", ["\\u003c/script>"], "</script><b>"),
         ("queues that wait for each other are still drawn", split.replace("Needs: Base 1", "Needs: Queue B")
-         + "\n### Queue B: b\nNeeds: Queue A\n", 0, "Queue B: b", ['"Queue B": {"waits": ["Queue A"]'], "\0"),
+         + "\n### Queue B: b\nNeeds: Queue A\n", 0, "Queue B: b", ['"id": "Queue B", "title": "b", "waits": ["Queue A"]'], "\0"),
         ("a plan with a line it cannot read is not drawn", split.replace("### Queue A", "#### Queue A"), 1, "would not match the file", None, None),
         ("old slices have no queue to draw", TASKS, 1, "nothing to draw", None, None),
     ]:

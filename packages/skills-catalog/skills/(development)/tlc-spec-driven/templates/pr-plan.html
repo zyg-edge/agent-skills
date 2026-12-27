@@ -1,0 +1,192 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PR queues</title>
+<!-- Filled by scripts/draw_plan.py. One column: counts, the map of what waits for what, a lane per queue, the reasons, the goals. -->
+<style>
+:root{
+  --bg:#faf9f5;--surface:#ffffff;--soft:#f5f3ec;--ink:#1f1e1b;--muted:#68665e;--line:#e4e1d6;--line-strong:#bfbbae;
+  --plan:#68665e;--plan-soft:#efede4;--ready:#a8482a;--ready-soft:#f8e6dd;--ok:#718656;--done:#55703a;
+  --display:Charter,Georgia,"Times New Roman",serif;--body:"Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#262624;--surface:#30302e;--soft:#2b2b28;--ink:#f5f4ee;--muted:#b7b4a9;--line:#43423e;--line-strong:#6b6961;
+  --plan:#b0ada2;--plan-soft:#3b3a37;--ready:#e89375;--ready-soft:#472e25;--ok:#9db57f;--done:#a9c18b;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#262624;--surface:#30302e;--soft:#2b2b28;--ink:#f5f4ee;--muted:#b7b4a9;--line:#43423e;--line-strong:#6b6961;
+  --plan:#b0ada2;--plan-soft:#3b3a37;--ready:#e89375;--ready-soft:#472e25;--ok:#9db57f;--done:#a9c18b;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.page{max-width:1140px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:56px}
+.page>*{min-width:0}
+header,section{display:grid;gap:18px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;overflow-wrap:anywhere;margin:0;line-height:1.15}
+h1{font-size:clamp(2rem,5vw,3rem);font-weight:500}h2{font-size:1.55rem;font-weight:600}h3{font-size:1.15rem;font-weight:600}
+p{margin:0;max-width:75ch}
+.head{display:grid;gap:6px}.muted{color:var(--muted)}.small{font-size:.84rem}
+.merge{display:flex;flex-wrap:wrap;gap:8px}
+button{font-family:var(--body);font-size:.88rem;font-weight:600;line-height:1.2;color:var(--ink);background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:10px;padding:11px 14px;cursor:pointer}
+button:hover:enabled{border-color:var(--ink)}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{color:var(--muted);border-style:dashed;cursor:default}
+button:focus-visible{outline:2px solid var(--ready);outline-offset:2px}
+#say{font-weight:500;min-height:3em}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:2px}
+.num{font-family:var(--display);font-size:1.7rem;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.num small{font-size:.95rem;color:var(--muted)}.lbl{font-size:.8rem;color:var(--muted)}
+.map{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px}
+.map svg{display:block;width:100%;height:auto;margin:0 auto}
+.node{cursor:pointer}.node:focus{outline:none}.node:focus-visible .nb{stroke-width:4}
+.nb{fill:var(--surface);stroke:var(--c);stroke-width:2}
+.n-eye{font:600 10px var(--mono);letter-spacing:.08em;fill:var(--muted)}.n-name{font:600 15px var(--display);fill:var(--ink)}
+.n-prs{font:500 11px var(--mono);fill:var(--muted)}.n-state{font:600 12px var(--body);fill:var(--c)}
+.edge{fill:none;stroke-width:2;stroke-linejoin:round}
+.waiting{--c:var(--plan);--cs:var(--plan-soft)}.ready{--c:var(--ready);--cs:var(--ready-soft)}.merged{--c:var(--done);--cs:var(--done)}
+.pill{font-family:var(--mono);font-size:.72rem;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;
+  background:var(--cs);color:var(--c)}
+.pill.merged{color:var(--surface)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lanes{display:grid;gap:22px}
+.lane{background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:14px;min-width:0;scroll-margin-top:16px}
+.lane-head{display:grid;gap:4px}
+.cards{display:flex;flex-wrap:wrap;gap:8px}
+.arrow{align-self:center;color:var(--muted);font-size:1.1rem;line-height:1;padding:0 2px}
+.card{background:var(--surface);border:1px solid var(--c);border-radius:12px;padding:12px;width:270px;display:grid;gap:8px;align-content:start;
+  overflow-wrap:anywhere}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pid{font:600 1.15rem var(--display)}.ctitle{font-size:.9rem;font-weight:500}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.8rem;color:var(--muted)}
+.kind{font:600 .68rem var(--mono);padding:2px 7px;border-radius:6px;border:1px solid var(--line-strong)}
+@media (max-width:640px){.cards{flex-direction:column}.card{width:100%}.arrow{transform:rotate(90deg)}}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px 16px;overflow-x:auto}
+table{width:100%;min-width:560px;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:11px 14px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child>*{border-bottom:0}th{font-weight:600}thead th{font-size:.8rem;color:var(--muted)}
+.goals{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.goals li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;
+  gap:6px 12px;align-items:center;justify-content:space-between}
+.goals b{font-weight:600}.goals .small{display:block;color:var(--muted)}
+</style>
+<div class="page">
+<header>
+  <div class="head"><h1 id="name"></h1><p class="muted" id="count"></p></div>
+  <p class="muted">Mark a queue as merged to see what that lets in next.</p>
+  <div class="merge" id="merge" role="group" aria-label="Queues merged"></div>
+  <p id="say" aria-live="polite"></p>
+  <div class="tiles" id="tiles"></div>
+</header>
+<section>
+  <div class="head"><h2>How the queues connect</h2>
+  <p class="muted">An arrow leads to the queue that waits. It turns green when the queue before it is merged. Choose a queue to jump to its PRs.</p></div>
+  <div class="map" id="map"></div>
+  <div class="legend"><span class="pill waiting">Waiting</span><span class="pill ready">Ready to merge</span><span class="pill merged">Merged</span></div>
+</section>
+<section>
+  <div class="head"><h2>Queues and PRs</h2>
+  <p class="muted">Each PR sits on top of the one before it. The PRs of a queue go in together, in order.</p></div>
+  <div class="lanes" id="lanes"></div>
+</section>
+<section id="split">
+  <h2>Why it is divided this way</h2>
+  <div class="box"><table><thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">What it decides</th></tr></thead>
+  <tbody id="answers"></tbody></table></div>
+</section>
+<section><h2>When each goal is done</h2><ul class="goals" id="goals"></ul></section>
+</div>
+<script type="application/json" id="plan">{}</script>
+<script>
+const D=JSON.parse(document.getElementById("plan").textContent),Q=D.queues,$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const list=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+const cut=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+"…":s;
+const LABEL={waiting:"Waiting",ready:"Ready to merge",merged:"Merged"},CHECK="check";
+const narrow=matchMedia("(max-width:700px)"),W=190,H=92;
+let merged=new Set();
+const blocked=q=>q.waits.filter(w=>!merged.has(w));
+const tone=q=>merged.has(q.id)?"merged":blocked(q).length?"waiting":"ready";
+const all=()=>merged.size===Q.length;
+const inside=q=>q.prs.length?q.prs.map(p=>p.id):[];
+const sub=q=>{const p=inside(q);return !p.length?"PRs come next":p.length>4?p[0]+" to "+p[p.length-1]:p.join(" · ")};
+
+// The map: a column per kind on a wide screen, rows of two on a narrow one. An arrow that passes a column or a row goes around it.
+const layer=q=>q.id==="Base 0"?0:q.id==="Finish"?3:q.id.startsWith("Base")?1:2;
+const NODES=[...Q.map(q=>({id:q.id,layer:layer(q),needs:q.id==="Finish"?Q.filter(x=>layer(x)===2).map(x=>x.id):q.waits})),
+  {id:CHECK,layer:4,needs:Q.some(q=>q.id==="Finish")?["Finish"]:Q.filter(q=>layer(q)===2).map(q=>q.id)}];
+function places(){
+  const cols=[0,1,2,3,4].map(l=>NODES.filter(n=>n.layer===l)).filter(c=>c.length),pos={},rank={};
+  if(narrow.matches){
+    let y=6,r=0;
+    cols.forEach(c=>{for(let i=0;i<c.length;i+=2,r++){const row=c.slice(i,i+2);
+      row.forEach((n,j)=>{pos[n.id]=[row.length===1?108:16+j*(W-22+14),y];rank[n.id]=r});y+=H+(i+2<c.length?28:52)}});
+    return {pos,rank,w:382,h:y-46,nw:W-22};
+  }
+  const gap=cols.length>4?70:cols.length>3?110:150,tall=Math.max(...cols.map(c=>c.length)),h=tall*(H+36)-36+12;
+  cols.forEach((c,x)=>c.forEach((n,i)=>{pos[n.id]=[6+x*(W+gap),(h-(c.length*(H+36)-36))/2+i*(H+36)];rank[n.id]=x}));
+  const around=NODES.some(n=>n.needs.some(a=>rank[n.id]-rank[a]>1));
+  return {pos,rank,w:cols.length*(W+gap)-gap+12,h:h+(around?20:0),lane:h+10,nw:W};
+}
+function map(){
+  const {pos,rank,w,h,lane,nw}=places(),chars=Math.floor(nw/8.2);
+  const edges=NODES.flatMap(n=>n.needs.filter(a=>pos[a]).map(a=>{
+    const [ax,ay]=pos[a],[bx,by]=pos[n.id],ok=merged.has(a);let d;
+    const far=rank[n.id]-rank[a]>1;
+    if(narrow.matches&&far){const left=ax+nw/2<w/2,x1=left?ax:ax+nw,x=left?5:w-5;d=`M${x1} ${ay+H/2}H${x}V${by-14}H${bx+nw/2}V${by-5}`}
+    else if(far){const x1=ax+nw,x2=bx-5;d=`M${x1} ${ay+H/2}H${x1+18}V${lane}H${x2-22}V${by+H/2}H${x2}`}
+    else if(narrow.matches){const x1=ax+nw/2,y1=ay+H,x2=bx+nw/2,y2=by-5,m=(y1+y2)/2;d=`M${x1} ${y1}C${x1} ${m},${x2} ${m},${x2} ${y2}`}
+    else{const x1=ax+nw,y1=ay+H/2,x2=bx-5,y2=by+H/2,m=(x1+x2)/2;d=`M${x1} ${y1}C${m} ${y1},${m} ${y2},${x2} ${y2}`}
+    return `<path class="edge" d="${d}" style="stroke:var(${ok?"--ok":"--line-strong"})" marker-end="url(#${ok?"to-ok":"to"})"/>`})).join("");
+  const marker=(id,c)=>`<marker id="${id}" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(${c})"/></marker>`;
+  const boxes=NODES.map(n=>{
+    const q=Q.find(x=>x.id===n.id),[x,y]=pos[n.id],t=q?tone(q):all()?"ready":"waiting";
+    const eye=q?q.id:"Last",name=q?q.title||q.id:"Check the feature",line=q?sub(q):"no PR",state=q?LABEL[t]:all()?"Ready to run":"Waiting";
+    return `<g class="node ${t}" data-go="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(`${eye}, ${name}: ${state}`)}"><title>${esc(name)}</title>`
+      +`<rect class="nb" x="${x}" y="${y}" width="${nw}" height="${H}" rx="12"/><text class="n-eye" x="${x+12}" y="${y+20}">${esc(eye.toUpperCase())}</text>`
+      +`<text class="n-name" x="${x+12}" y="${y+40}">${esc(cut(name,chars))}</text><text class="n-prs" x="${x+12}" y="${y+59}">${esc(line)}</text>`
+      +`<text class="n-state" x="${x+12}" y="${y+79}">${state}</text></g>`}).join("");
+  $("map").innerHTML=`<svg viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="group" aria-label="What each queue waits for"><defs>${marker("to","--line-strong")}${marker("to-ok","--ok")}</defs>${edges}${boxes}</svg>`;
+}
+const laneId=q=>"queue-"+q.id.replace(/\s+/g,"-");
+function show(){
+  const ready=Q.filter(q=>tone(q)==="ready"),prs=Q.flatMap(q=>q.prs.map(p=>({t:tone(q),n:p.lines||0})));
+  Q.forEach((q,i)=>{const b=$("merge").children[i];b.setAttribute("aria-pressed",merged.has(q.id));b.disabled=blocked(q).length>0});
+  $("say").textContent=ready.length
+    ?"Can merge now: "+list(ready.map(q=>q.id+(q.prs.length?` (${inside(q).join(", ")})`:"")))+"."
+    :all()?"Every PR is in. The whole feature is checked once at the end.":"Nothing can merge: these queues wait for each other.";
+  const count=t=>prs.filter(p=>p.t===t).length,sum=a=>a.reduce((s,p)=>s+p.n,0);
+  const tile=(v,of,l)=>`<div class="tile"><span class="num">${v}${of===""?"":` <small>/ ${of}</small>`}</span><span class="lbl">${l}</span></div>`;
+  $("tiles").hidden=!prs.length;
+  $("tiles").innerHTML=tile(count("merged"),prs.length,"PRs merged")+tile(count("ready"),"","PRs ready to merge")+tile(count("waiting"),"","PRs waiting")
+    +tile(sum(prs.filter(p=>p.t==="merged")),sum(prs),"Lines merged, estimated");
+  map();
+  $("lanes").innerHTML=Q.map(q=>{const t=tone(q),left=blocked(q);
+    const waits=q.id==="Finish"?"Waits for every queue.":q.waits.length?`Waits for ${list(q.waits)}.`:"Waits for nothing.";
+    const cards=q.prs.map(p=>`<article class="card ${t}"><div class="card-top"><span class="pid">${esc(p.id)}</span><span class="pill ${t}">${LABEL[t]}</span></div>`
+      +`<p class="ctitle">${esc(p.title)}</p><div class="meta"><span class="kind">${esc(p.service||"service not named")}</span>${p.lines?`<span>~${p.lines} lines</span>`:""}</div></article>`)
+      .join('<span class="arrow" aria-hidden="true">→</span>')||`<p class="muted small">The PRs are listed once the split is agreed. <span class="pill ${t}">${LABEL[t]}</span></p>`;
+    return `<div class="lane" id="${laneId(q)}"><div class="lane-head"><h3>${esc(q.id+(q.title?": "+q.title:""))}</h3><p class="muted small">${esc(waits)}</p></div><div class="cards">${cards}</div></div>`}).join("");
+  const goal=(a,b,t,s)=>`<li><span><b>${esc(a)}</b><span class="small">${esc(b)}</span></span><span class="pill ${t}">${s}</span></li>`;
+  $("goals").innerHTML=D.goals.map(g=>{const ok=g.queues.every(q=>merged.has(q));
+    return goal(g.title,`Tested once ${list(g.after)} ${g.after.length>1?"are":"is"} built`,ok?"merged":"waiting",ok?"Done":"Not yet")}).join("")
+    +goal("The whole feature works","Checked once, after every PR is in",all()?"ready":"waiting",all()?"Ready to run":"Waiting");
+}
+$("name").textContent=D.name;$("count").textContent=D.count;
+$("split").hidden=!D.answers.length;
+$("answers").innerHTML=D.answers.map(a=>`<tr>${a.map((c,i)=>i?`<td>${esc(c)}</td>`:`<th scope="row">${esc(c)}</th>`).join("")}</tr>`).join("");
+Q.forEach(q=>{const b=document.createElement("button");b.type="button";b.textContent=q.id;$("merge").append(b);
+  b.addEventListener("click",()=>{
+    if(!merged.delete(q.id))merged.add(q.id);
+    // Taking a base back also takes back what stands on it.
+    for(let n=-1;n!==merged.size;){n=merged.size;merged=new Set([...merged].filter(m=>!blocked(Q.find(x=>x.id===m)).length))}
+    show()})});
+function go(e){const g=e.target.closest("[data-go]");if(!g)return;e.preventDefault();
+  const q=Q.find(x=>x.id===g.dataset.go);
+  (q?$(laneId(q)):$("goals")).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
+$("map").addEventListener("click",go);
+$("map").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" ")go(e)});
+narrow.addEventListener("change",map);
+show();
+</script>
