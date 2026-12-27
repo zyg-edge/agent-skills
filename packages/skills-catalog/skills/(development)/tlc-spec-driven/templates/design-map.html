@@ -1,0 +1,328 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Design map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- Filled by scripts/draw_design.py, which reads design.md and places the boxes. Shape says what a thing is, color what happens to it. -->
+<style id="css">:root{
+  --bg:#faf9f5;--map:#f4f1e9;--dot:#ddd8ca;--surface:#ffffff;--ext:#e6e2d6;--ink:#1f1e1b;--muted:#625f57;--line:#e0dccf;--line-strong:#8f8b7e;
+  --add:#4c6b30;--add-s:#e6eedb;--chg:#a8482a;--chg-s:#fae5da;--rem:#b01f45;--rem-s:#fbeaee;--feel:#8a6400;--feel-s:#fbf0cf;
+  --display:Charter,Georgia,"Times New Roman",serif;--body:"Segoe UI",system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#262624;--map:#1f1f1d;--dot:#3a3935;--surface:#32322f;--ext:#45443f;--ink:#f5f4ee;--muted:#b9b6ab;--line:#45443f;--line-strong:#8d8a7f;
+  --add:#a9c98a;--add-s:#33402a;--chg:#ee9a7c;--chg-s:#4a3026;--rem:#f58ba3;--rem-s:#452a31;--feel:#e6c15a;--feel-s:#41391f;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#262624;--map:#1f1f1d;--dot:#3a3935;--surface:#32322f;--ext:#45443f;--ink:#f5f4ee;--muted:#b9b6ab;--line:#45443f;--line-strong:#8d8a7f;
+  --add:#a9c98a;--add-s:#33402a;--chg:#ee9a7c;--chg-s:#4a3026;--rem:#f58ba3;--rem-s:#452a31;--feel:#e6c15a;--feel-s:#41391f;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14.5px/1.45 var(--body)}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}h1,h2,h3{font-family:var(--display);line-height:1.15;text-wrap:balance}
+.app{height:100%;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 340px;grid-template-areas:"top top" "map side" "dock side"}
+.top{grid-area:top;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line)}
+.top h1{font-size:1.2rem;font-weight:600}.tag{color:var(--muted);font-size:.84rem}
+.grow{flex:1}
+button,select,input,textarea{font:inherit;color:inherit}
+button{font-weight:600;font-size:.88rem;line-height:1.2;background:var(--surface);border:1px solid var(--line-strong);border-radius:9px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:is(button,input,select,textarea,summary,.node,.lab):focus-visible{outline:3px solid var(--chg);outline-offset:2px}
+.mode{display:flex;background:var(--map);border:1px solid var(--line-strong);border-radius:11px;padding:3px}
+.mode button{border:0;background:none;padding:8px 18px;border-radius:8px}.mode button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.map{grid-area:map;position:relative;overflow:hidden;background:var(--map) radial-gradient(var(--dot) 1px,transparent 1.4px) 0 0/22px 22px;min-width:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.map.pan{cursor:grabbing}
+.head{position:absolute;left:16px;top:12px;z-index:4;display:grid;gap:4px;justify-items:start;pointer-events:none}.head>*{pointer-events:auto}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;padding:3px}
+.crumbs button{border:0;background:none;padding:6px 10px;border-radius:7px;text-align:left}.crumbs button:hover{background:var(--map)}
+.crumbs button[aria-current]{background:var(--ink);color:var(--bg)}.crumbs small{display:block;font-weight:500;font-size:.7rem;opacity:.8}
+.zoom{position:absolute;right:14px;top:12px;z-index:4;display:grid;gap:4px}.zoom button{width:36px;height:36px;padding:0;font-size:1.1rem}.zoom #fit{font-size:.72rem}
+.world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
+.world svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+/* Shape says what a thing is. */
+.node{z-index:1;position:absolute;background:var(--surface);border:2px solid var(--b,var(--line-strong));border-radius:10px;padding:9px 12px;display:grid;align-content:center;justify-items:center;text-align:center;gap:1px;cursor:pointer;transition:opacity .35s,transform .35s,background-color .35s,border-color .35s}
+.node b{font:600 15.5px/1.15 var(--display)}.node .ty{font-size:10.5px;color:var(--muted);line-height:1.25}
+.node .de{font-size:12px;line-height:1.28;margin-top:3px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.k-outside{background:var(--ext);border-radius:0}
+.k-system{border-width:4px}
+.k-person{border-radius:30px}.k-person::before{content:"";position:absolute;left:50%;top:-36px;width:38px;height:38px;margin-left:-19px;border-radius:50%;background:inherit;border:2px solid var(--b,var(--line-strong))}
+.k-web{padding-top:24px;border-radius:8px}.k-web::before{content:"";position:absolute;inset:0 0 auto;height:15px;border-bottom:2px solid var(--b,var(--line-strong));background:radial-gradient(circle at 50% 50%,var(--b,var(--line-strong)) 2.6px,transparent 3px) 4px 0/11px 14px repeat-x;width:42px;border-bottom:0}.k-web::after{content:"";position:absolute;left:0;right:0;top:15px;border-top:2px solid var(--b,var(--line-strong))}
+.k-database{border-radius:50%/15px;padding-top:26px}.k-database::before{content:"";position:absolute;left:-2px;right:-2px;top:-2px;height:28px;border-radius:50%;border:2px solid var(--b,var(--line-strong))}
+.k-module{border-radius:4px;margin-left:0}.k-module::before,.k-module::after{content:"";position:absolute;left:-9px;width:15px;height:9px;background:inherit;border:2px solid var(--b,var(--line-strong))}.k-module::before{top:16px}.k-module::after{top:32px}
+/* Color says what happens to it, and only in the Changes view. */
+[data-mode="changes"] .s-add{--b:var(--add);--t:var(--add);background-color:var(--add-s)}
+[data-mode="changes"] .s-chg{--b:var(--chg);--t:var(--chg);background-color:var(--chg-s)}
+[data-mode="changes"] .s-rem{--b:var(--rem);--t:var(--rem);background-color:var(--rem-s);border-style:dashed}
+[data-mode="changes"] .s-feel{--b:var(--feel);--t:var(--feel);background-color:var(--feel-s)}
+[data-mode="today"] :is(.node,.lab,.edge,.zin).s-add,[data-mode="after"] :is(.node,.lab,.edge,.zin).s-rem{opacity:0;pointer-events:none;visibility:hidden}
+[data-mode="today"] .node.s-add,[data-mode="after"] .node.s-rem{transform:scale(.86)}
+.badge{position:absolute;right:-8px;top:-12px;background:var(--t);color:var(--bg);font:600 11px/1 var(--body);padding:5px 8px;border-radius:99px;z-index:1;transition:opacity .3s}
+.node.s-same .badge,.map:not([data-mode="changes"]) .badge{display:none}
+.bound{background:none!important}
+.zin{background:var(--ink)!important;position:absolute;transform:translate(-50%,-50%);z-index:3;padding:5px 10px;font-size:11.5px;border-radius:99px;background:var(--ink);color:var(--bg);border-color:var(--ink);white-space:nowrap}
+.bound{position:absolute;border:2px dashed var(--line-strong);border-radius:16px;display:flex;align-items:flex-end;padding:8px 14px;pointer-events:none}
+.bound span{font:600 14px/1.2 var(--display)}.bound small{font:400 10.5px var(--body);color:var(--muted);margin-left:6px}
+.none{position:absolute;inset:0;display:grid;place-items:center;font:600 17px var(--display);color:var(--muted)}.map:not([data-mode="today"]) .none,.bound:not(.s-add) .none{display:none}
+.edge{fill:none;stroke:var(--b,var(--ink));stroke-width:1.8;transition:opacity .35s}
+.head-a{fill:var(--b,var(--ink))}
+[data-mode="changes"] :is(.edge,.head-a).s-same{--b:var(--line-strong)}
+[data-mode="changes"] .edge.s-rem{stroke-dasharray:6 5}
+.edge.on{stroke-width:3.4;stroke-dasharray:9 7!important;animation:flow .7s linear infinite}@keyframes flow{to{stroke-dashoffset:-16}}
+.lab{border:0!important;overflow-wrap:anywhere;position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:var(--lw);text-align:center;background:var(--map);border-radius:6px;padding:1px 4px;font-size:12px;line-height:1.22;font-weight:500;cursor:pointer;transition:opacity .35s;color:var(--t,inherit);z-index:0;text-wrap:balance}
+.lab small{display:block;font-size:10px;font-weight:400;color:var(--muted)}
+[data-mode="changes"] .lab{background:var(--map)!important}
+.lab .n{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;font-weight:600;margin-right:3px}
+.focus :is(.node,.lab,.edge,.zin):not(.on){opacity:.2}
+[data-mode="today"] .focus .s-add,[data-mode="after"] .focus .s-rem{opacity:0!important}
+.node.on{box-shadow:0 0 0 3px var(--map),0 0 0 5px var(--ink)}.node.near{box-shadow:none}
+.editing .node{cursor:move}.editing .map{box-shadow:inset 0 0 0 3px var(--chg)}
+.dock{grid-area:dock;border-top:1px solid var(--line-strong);min-width:0}
+.key{padding-block:9px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px;font-size:12.5px}
+.key ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px 15px}.key li{display:flex;align-items:center;gap:7px}
+.key i{flex:none;width:22px;height:15px;border:2px solid var(--b,var(--line-strong));background:var(--surface);border-radius:4px;position:relative}
+.key .i-person{border-radius:8px;height:11px;margin-top:7px}.key .i-person::before{content:"";position:absolute;left:5px;top:-10px;width:8px;height:8px;border-radius:50%;border:2px solid var(--line-strong);background:var(--surface);box-sizing:border-box}
+.key .i-outside{background:var(--ext);border-radius:0}.key .i-database{border-radius:50%/5px}.key .i-web{border-top-width:5px}.key .i-module{border-left-width:6px;border-radius:2px}
+.key .i-add{--b:var(--add);background:var(--add-s)}.key .i-chg{--b:var(--chg);background:var(--chg-s)}.key .i-rem{--b:var(--rem);background:var(--rem-s);border-style:dashed}.key .i-feel{--b:var(--feel);background:var(--feel-s)}
+.walk{background:var(--ink);color:var(--bg);padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px;display:grid;gap:8px}
+.walk p{font-size:1.02rem;font-weight:500;min-height:1.45em}.walk .row{display:flex;gap:8px;align-items:center}
+.walk button{background:transparent;color:var(--bg);border-color:var(--bg)}.walk button.go{background:var(--bg);color:var(--ink)}
+.walk textarea{background:var(--bg);color:var(--ink)}
+.side{grid-area:side;border-left:1px solid var(--line);overflow:auto;padding:18px;padding-right:max(18px,env(safe-area-inset-right,0px));display:grid;gap:18px;align-content:start}
+.side h2{font-size:1.3rem;font-weight:600}.side h3{font:600 .82rem var(--body);color:var(--muted);margin-bottom:3px}
+.stack{display:grid;gap:10px}.sub{color:var(--muted);font-size:.86rem}
+.pill{display:inline-block;font-weight:600;font-size:.78rem;padding:2px 9px;border-radius:99px;border:1.5px solid var(--t);color:var(--t);background:var(--p)}
+.p-add{--t:var(--add);--p:var(--add-s)}.p-chg{--t:var(--chg);--p:var(--chg-s)}.p-rem{--t:var(--rem);--p:var(--rem-s)}.p-feel{--t:var(--feel);--p:var(--feel-s)}.p-same{--t:var(--muted);--p:var(--surface)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.watch{background:var(--feel-s);border:1.5px solid var(--feel);border-radius:10px;padding:10px 12px}.watch h3{color:var(--feel)}
+.list{display:grid;gap:6px}.list button{font-weight:400;text-align:left;line-height:1.4;padding:9px 11px;border-color:var(--line);width:100%}.list button b{font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+label{display:grid;gap:3px;font-size:.82rem;font-weight:600;color:var(--muted)}
+input,select,textarea{font-weight:400;font-size:.92rem;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:7px 9px;width:100%;min-width:0}
+textarea{resize:vertical;field-sizing:content;min-height:3.6em}
+.danger{color:var(--rem)}
+.save{position:sticky;bottom:-18px;margin:0 -18px -18px;padding:12px 18px;background:var(--bg);border-top:1px solid var(--line-strong);display:grid;gap:8px;z-index:2}
+dialog{border:1px solid var(--line-strong);border-radius:16px;background:var(--bg);color:var(--ink);width:min(980px,calc(100% - 24px));max-height:88%;padding:0}dialog::backdrop{background:rgb(0 0 0/.5)}
+.dlg{padding:20px;display:grid;gap:18px;min-width:0}.dlg section{display:grid;gap:10px;min-width:0}.dlg h2{font-size:1.4rem}.dlg h3{font-size:1.1rem}
+.dtop{display:flex;justify-content:space-between;gap:12px;align-items:start}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px;font-size:.86rem;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}thead th{color:var(--muted);font-size:.78rem}
+.k-queue{border-radius:62px/62px;padding-inline:26px}.key .i-queue{border-radius:9px}
+.x{display:none}
+@media (max-width:820px){
+  html,body{height:auto}.app{height:auto;display:block}
+  .top{gap:8px}.top h1{flex:1 1 100%}.top>button{padding:8px 11px}.mode{order:3;width:100%}.mode button{flex:1;padding:9px 6px}.grow{display:none}
+  .map{height:64vh;height:64svh}.head{left:8px;right:52px;top:8px}.zoom{right:8px;top:8px}
+  .walk{position:fixed;inset:auto 0 0;z-index:8;border-radius:16px 16px 0 0;padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.walk p{min-height:2.9em}
+  .side{border:0;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-bottom:40px;overflow:visible}
+  .side.sheet{position:fixed;inset:auto 0 0;z-index:7;background:var(--bg);border-top:2px solid var(--ink);border-radius:16px 16px 0 0;max-height:46%;overflow:auto;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}
+  .x{display:inline-block}
+}
+.viewport{position:absolute;inset:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.edge.on{animation:none}}
+</style>
+<div class="app" id="root">
+<header class="top"><h1 id="title"></h1><span class="grow"></span>
+  <div class="mode" role="group" aria-label="Show"><button type="button" data-mode-to="today">Today</button><button type="button" data-mode-to="changes">Changes</button><button type="button" data-mode-to="after">After</button></div><span class="grow"></span>
+  <button type="button" id="walkbtn">Step through it</button><button type="button" id="textbtn">Read as text</button><button type="button" id="edit" hidden>Edit</button></header>
+<main class="map" id="map" data-mode="changes">
+  <div class="head"><nav class="crumbs" id="crumbs" aria-label="Zoom level"></nav></div>
+  <div class="zoom"><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zo" aria-label="Zoom out">−</button><button type="button" id="fit">Fit</button></div>
+  <div class="viewport" id="vp"></div>
+</main>
+<div class="dock"><div class="key" id="key"><ul id="keylist" aria-label="Key"></ul></div><div class="walk" id="walk" role="status" hidden></div></div>
+<aside class="side" id="side" aria-label="Details"></aside>
+<dialog id="text" aria-label="The design as text"><div class="dlg"><div class="dtop"><h2>The design as text</h2><button type="button" id="textclose">Close</button></div>
+<section><h3>Edits made on this page</h3><p class="sub">The agent copies these into design.md first, and then draws the map again.</p><div id="edits"></div></section><div id="words" class="stack"></div></div></dialog>
+</div>
+<script type="application/json" id="data">{}</script>
+<script id="app">
+"use strict";
+const SHELL=document.getElementById("root").outerHTML; /* the empty page, for saving */
+const STATE={same:"Same",add:"Added",chg:"Changed",rem:"Removed",feel:"Affected"},SIGN={same:"",add:"+ ",chg:"~ ",rem:"\u2212 ",feel:"! "};
+const KIND={person:"Person",system:"Software system (ours)",outside:"Software system (outside)",service:"Container: service",web:"Container: web app",database:"Container: database",queue:"Container: queue",module:"Component"};
+const DIAGRAM={1:"System context diagram",2:"Container diagram",3:"Component diagram"};
+const ABOUT={1:"The big picture: who uses the system, and which other systems it works with.",2:"The apps and databases inside the system, and how they talk to each other. C4 calls each one a container. It has nothing to do with Docker.",3:"The parts inside one app. C4 calls them components."};
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const pill=s=>`<span class="pill p-${esc(s)}">${SIGN[s]||""}${esc(STATE[s])}</span>`;
+const typeOf=p=>({person:"Person",system:"Software System",outside:"Software System, outside",module:"Component"}[p.kind]||"Container")+(p.tech?": "+p.tech:"");
+const titleOf=(D,l)=>`${DIAGRAM[l.depth]} for ${D.parts[l.of]?.name||TITLE}`;
+const table=(h,r)=>`<div class="scroll"><table><thead><tr>${h.map(x=>`<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${r.join("")}</tbody></table></div>`;
+const there=t=>/^[-–—]?$/.test((t||"").trim())?"Nothing there yet.":t;
+const low=t=>t?t[0].toLowerCase()+t.slice(1):"";
+const was=o=>o.state==="add"?"Does not exist.":o.today,will=o=>o.state==="same"?"Stays as it is.":o.state==="feel"?"Same, but "+low(o.after):o.state==="rem"?"Gone. "+o.after:o.after;
+function wordsHtml(D){const nm=i=>esc(D.parts[i]?.name);
+  return Object.values(D.levels).map(l=>`<section><h3>${esc(titleOf(D,l))}</h3><p><b>Today:</b> ${esc(there(l.today))}</p><p><b>After:</b> ${esc(l.after)}</p>`
+  +table(["Box","Today","After","Watch out"],l.parts.map(i=>{const p=D.parts[i];return `<tr><th scope="row">${esc(p.name)}<br><small>[${esc(typeOf(p))}]</small><br>${pill(p.state)}</th><td>${esc(was(p))}</td><td>${esc(will(p))}</td><td>${esc(p.watch)}</td></tr>`}))
+  +table(["Arrow","Today","After"],l.arrows.map(a=>{const s=t=>t?`${nm(a.from)} <b>${esc(low(t))}</b> ${nm(a.to)}`:"No connection";return `<tr><th scope="row">${nm(a.from)} to ${nm(a.to)}<br><small>${a.tech?`[${esc(a.tech)}]`:""}</small> ${pill(a.state)}</th><td>${s(a.state==="add"?"":a.today)}</td><td>${s(a.state==="rem"?"":a.state==="same"?a.today:a.after)}</td></tr>`}))+`</section>`).join("")}
+/* Every edit since the page was drawn from design.md, one line each. */
+function diff(B,D){
+  const out=[],put=(w,a,b)=>{if((a||"")!==(b||""))out.push([w,a||"",b||""])};
+  const F={kind:"type",tech:"technology",name:"name",state:"status",today:"today",after:"after",watch:"watch out"},val=(k,v)=>k==="state"?STATE[v]:k==="kind"?KIND[v]:v;
+  for(const id of new Set([...Object.keys(B.parts),...Object.keys(D.parts)])){const b=B.parts[id],d=D.parts[id];
+    if(!d)put(`Box "${b.name}"`,"In the design","Deleted");
+    else if(!b)out.push([`New box "${d.name}"`,"",`${typeOf(d)}. ${STATE[d.state]}. ${d.today?`Today: ${d.today} `:""}After: ${d.after}${d.watch?` Watch out: ${d.watch}`:""}`]);
+    else for(const k in F)put(`${b.name}, ${F[k]}`,val(k,b[k]),val(k,d[k]))}
+  for(const k in D.levels){const b=B.levels[k],d=D.levels[k],T=titleOf(B,b),nm=(S,i)=>(S.parts[i]||B.parts[i]||D.parts[i]||{name:i}).name;
+    put(`${T}, text for today`,b.today,d.today);put(`${T}, text for after`,b.after,d.after);
+    for(const p of d.parts)if(!b.parts.includes(p)&&B.parts[p])out.push([`${T}, box "${nm(D,p)}"`,"Not in this diagram","In this diagram"]);
+    for(const p of b.parts)if(!d.parts.includes(p)&&D.parts[p])out.push([`${T}, box "${nm(B,p)}"`,"In this diagram","Not in this diagram"]);
+    const txt=(S,a)=>`${nm(S,a.from)} to ${nm(S,a.to)}. ${STATE[a.state]}. Today: ${a.today||"no connection"}. After: ${a.after||"no connection"}.${a.tech?` [${a.tech}]`:""}`;
+    const bm=new Map(b.arrows.map(a=>[a.id,a])),dm=new Map(d.arrows.map(a=>[a.id,a]));
+    for(const [i,a] of bm){const n=dm.get(i);if(!n)put(`${T}, arrow`,txt(B,a),"Deleted");else if(["from","to","state","today","after","tech"].some(f=>a[f]!==n[f]))put(`${T}, arrow`,txt(B,a),txt(D,n))}
+    for(const [i,a] of dm)if(!bm.has(i))put(`${T}, new arrow`,"",txt(D,a));}
+  return out}
+const editsHtml=(B,D)=>{const d=diff(B,D);return d.length?table(["Where","Was","Now"],d.map(([a,b,c])=>`<tr><th scope="row">${esc(a)}</th><td>${esc(b||"Nothing")}</td><td>${esc(c||"Nothing")}</td></tr>`)):`<p class="sub">No edits yet. What you change and save is listed here.</p>`};
+const $=i=>document.getElementById(i),phone=matchMedia("(max-width:820px)"),calm=matchMedia("(prefers-reduced-motion:reduce)"),KEY="design-map-draft";
+const copy=o=>JSON.parse(JSON.stringify(o)),SAVED=JSON.parse($("data").textContent),TITLE=SAVED.title,BASE=SAVED.base,savedText=JSON.stringify(SAVED.design);
+const store={get(s,k){try{return JSON.parse(s().getItem(k))}catch{return null}},set(s,k,v){try{v===null?s().removeItem(k):s().setItem(k,JSON.stringify(v))}catch{}}},LS=()=>localStorage,SS=()=>sessionStorage;
+let D=copy(SAVED.design),level=Object.keys(SAVED.design.levels)[0],mode="changes",sel=null,hover=null,walk=null,edit=false,linking=null,artifact=null,busy=false,world=null,cam={x:0,y:0,k:1},fitK=1;
+const kept=store.get(SS,"view");if(kept&&D.levels[kept.level]){level=kept.level;if(["today","changes","after"].includes(kept.mode))mode=kept.mode}
+const L=()=>D.levels[level],size=()=>[200,124],dirty=()=>JSON.stringify(D)!==savedText,uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const gone=s=>mode==="today"&&s==="add"||mode==="after"&&s==="rem",say=o=>mode==="today"||o.state==="rem"||o.state==="same"?o.today:o.state==="feel"?"Same, but "+low(o.after):o.after;
+const steps=()=>L().arrows.filter(a=>a.state!==(mode==="today"?"add":"rem")); /* the arrows stand in the order things happen */
+const parentOf=k=>Object.keys(D.levels).find(x=>x!==k&&D.levels[x].parts.some(p=>D.parts[p].inside===k));
+const inner=(l,i)=>{const k=D.parts[i].kind;return l.depth===2?["service","web","database","queue"].includes(k):l.depth===3&&k==="module"};
+/* geometry */
+function boundary(l=L()){if(!l.box)return null;const pos=l.pos,[w,h]=size(),q=l.parts.filter(i=>inner(l,i)).map(i=>pos[i]);if(!q.length)return null;
+  const px=24,x=Math.min(...q.map(p=>p[0]))-px,y=Math.min(...q.map(p=>p[1]))-34;return [x,y,Math.max(...q.map(p=>p[0]))+w+px-x,Math.max(...q.map(p=>p[1]))+h+40-y]}
+function bounds(l=L()){const pos=l.pos,[w,h]=size(),r=l.parts.map(i=>{const [x,y]=pos[i],t=D.parts[i].kind==="person"?38:14;return [x,y-t,x+w,y+h+14]}),b=boundary(l);if(b)r.push([b[0],b[1],b[0]+b[2],b[1]+b[3]]);if(!r.length)return [0,0,w,h];
+  const x=Math.min(...r.map(a=>a[0])),y=Math.min(...r.map(a=>a[1]));return [x,y,Math.max(...r.map(a=>a[2]))-x,Math.max(...r.map(a=>a[3]))-y]}
+const at=([x,y],s,f)=>{const [w,h]=size();return s==="l"?[x,y+h*f]:s==="r"?[x+w,y+h*f]:s==="t"?[x+w*f,y]:[x+w*f,y+h]},DIR={l:[-1,0],r:[1,0],t:[0,-1],b:[0,1]};
+function route(l,a){if(a.route)return a.route;const pos=l.pos,[ax,ay]=pos[a.from],[bx,by]=pos[a.to],dx=bx-ax,dy=by-ay,f=l.arrows.some(o=>o.from===a.to&&o.to===a.from)?(a.from<a.to?.3:.7):.5;
+  return Math.abs(dx)>size()[0]&&Math.abs(dy)<size()[1]*1.6||Math.abs(dy)<size()[1]?(dx>0?["r",f,"l",f]:["l",f,"r",f]):(dy>0?["b",f,"t",f]:["t",f,"b",f])}
+const curve=(l,a)=>{const [sa,fa,sb,fb,lx,ly]=route(l,a),pos=l.pos,p=at(pos[a.from],sa,fa),e=at(pos[a.to],sb,fb),head=D.parts[a.to].kind==="person"&&sb==="t"?36:0,q=[e[0]+DIR[sb][0]*8,e[1]+DIR[sb][1]*(8+head)],k=Math.max(24,(Math.abs(q[0]-p[0])*Math.abs(DIR[sa][0])+Math.abs(q[1]-p[1])*Math.abs(DIR[sa][1]))/2),c=[p[0]+DIR[sa][0]*k,p[1]+DIR[sa][1]*k],d=[q[0]+DIR[sb][0]*k,q[1]+DIR[sb][1]*k];
+  return {d:`M${p}C${c} ${d} ${q}`,x:lx??(p[0]+3*c[0]+3*d[0]+q[0])/8,y:ly??(p[1]+3*c[1]+3*d[1]+q[1])/8,w:(sa+sb).match(/^[lr]{2}$/)?112:160}};
+/* drawing */
+function draw(){
+  const l=L(),G=l,[w,h]=size(),b=boundary(),el=document.createElement("div");el.className="world";
+  const st=[...Object.keys(STATE)],cs=l.arrows.map(a=>[a,curve(l,a)]);
+  el.innerHTML=(b?`<div class="bound s-${esc(D.parts[l.box]?.state)}" style="left:${b[0]}px;top:${b[1]}px;width:${b[2]}px;height:${b[3]}px"><div class="none">Does not exist today</div><span>${esc(D.parts[l.box]?.name)}<small>[${l.depth===2?"Software System":"Container"}]</small></span></div>`:"")
+  +`<svg aria-hidden="true"><defs>${st.map(s=>`<marker id="h-${level}-${s}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-a s-${s}" d="M0 0L10 5L0 10z"/></marker>`).join("")}</defs>${cs.map(([a,c])=>`<path class="edge s-${esc(a.state)}" data-a="${esc(a.id)}" d="${c.d}" marker-end="url(#h-${level}-${esc(a.state)})"/>`).join("")}</svg>`
+  +l.parts.map(i=>{const p=D.parts[i],[x,y]=G.pos[i];return `<div class="node k-${esc(p.kind)} s-${esc(p.state)}" data-n="${esc(i)}" role="button" tabindex="0" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><span class="badge">${SIGN[p.state]}${esc(STATE[p.state])}</span><b>${esc(p.name)}</b><span class="ty">[${esc(typeOf(p))}]</span><span class="de"></span></div>`
+    +(p.inside&&D.levels[p.inside]?`<button type="button" class="zin s-${esc(p.state)}" data-in="${esc(p.inside)}" data-for="${esc(i)}" style="left:${x+w*.3}px;top:${y+h}px" aria-label="Zoom in to ${esc(p.name)}">Zoom in</button>`:"")}).join("")
+  +cs.map(([a,c])=>`<div class="lab s-${esc(a.state)}" data-a="${esc(a.id)}" role="button" tabindex="0" style="left:${c.x}px;top:${c.y}px;--lw:${c.w}px"></div>`).join("");
+  return el}
+const moveTo=(el,c)=>el.style.transform=`translate(${c.x}px,${c.y}px) scale(${c.k})`;
+function area(){const r=$("map").getBoundingClientRect(),m=phone.matches?14:24;return {x:m,y:84,w:r.width-2*m,h:r.height-84-m}}
+/* A phone starts at a size one can read, at the first step, and the person moves the map. */
+function fitCam(){const b=bounds(),a=area(),k=Math.min(1.25,a.w/b[2],a.h/b[3]);if(phone.matches&&k<.6){const s=L().arrows[0]?.from??L().parts[0],[x,y]=s?L().pos[s]:[0,0];return {k:.7,x:a.x+a.w/2-(x+100)*.7,y:a.y+a.h*.4-(y+62)*.7}}
+  return {k,x:a.x+(a.w-b[2]*k)/2-b[0]*k,y:a.y+(a.h-b[3]*k)/2-b[1]*k}}
+function setCam(c,smooth){const from=world.style.transform;cam=c;moveTo(world,c);if(smooth&&from&&!calm.matches)world.animate([{transform:from},{transform:world.style.transform}],{duration:300,easing:"ease-out"})}
+function fit(smooth){const c=fitCam();fitK=c.k;setCam(c,smooth)}
+function redraw(){const n=draw();world?world.replaceWith(n):$("vp").append(n);world=n;moveTo(world,cam);update()}
+/* Zooming: the box you enter grows into the frame of the next diagram, and shrinks back on the way out. */
+function go(next,via){if(!D.levels[next]||next===level)return;
+  const old=world,oldCam=cam,wasIn=D.levels[next].depth>L().depth,oldB=boundary(),[w,h]=size(),a=area();let r;
+  const node=(k,i)=>i&&D.levels[k].pos[i],rectOf=(p,c)=>({x:p[0]*c.k+c.x,y:p[1]*c.k+c.y,w:w*c.k,h:h*c.k}),onto=(b,r)=>{const k=Math.max(r.w/b[2],.02);return {k,x:r.x+r.w/2-(b[0]+b[2]/2)*k,y:r.y+r.h/2-(b[1]+b[3]/2)*k}},big=p=>onto([p[0],p[1],w,h],{x:a.x,y:a.y,w:Math.min(a.w,a.h*w/h),h:a.h});
+  const prev=level;if(wasIn){via??=L().parts.find(p=>D.parts[p].inside===next);r=node(level,via)&&rectOf(node(level,via),cam)}
+  level=next;sel=hover=walk=linking=null;world=draw();$("vp").append(world);fit();update();chrome();side();
+  let start,end;if(wasIn&&r){end=big(node(prev,via));start=onto(boundary()||bounds(),r)}else if(!wasIn){const i=L().parts.find(p=>D.parts[p].inside===prev);if(i&&oldB){const p=node(level,i);end=onto(oldB,rectOf(p,cam));start=big(p)}}
+  const T=c=>`translate(${c.x}px,${c.y}px) scale(${c.k})`,o={duration:650,easing:"cubic-bezier(.4,0,.2,1)"};
+  if(calm.matches||!old.animate){old.remove()}else{old.style.pointerEvents="none";world.animate([{transform:T(start||cam),opacity:0},{opacity:.6,offset:.55},{transform:T(cam),opacity:1}],o);
+    old.animate([{transform:T(oldCam),opacity:1},{opacity:.35,offset:.5},{transform:T(end||oldCam),opacity:0}],{...o,fill:"forwards"});setTimeout(()=>old.remove(),660)}
+  if(phone.matches)scrollTo({top:0});keep()}
+const keep=()=>store.set(SS,"view",{level,mode});
+/* What is lit: the walk-through step, else the selected or hovered thing and its direct neighbours. */
+function update(){
+  const l=L(),A=new Set,N=new Set;let main=null;
+  const s=walk!==null&&steps()[walk],pick=sel||(hover&&{t:"n",id:hover});
+  if(s){A.add(s.id);N.add(s.from);N.add(s.to)}
+  else if(pick?.t==="a"){const a=l.arrows.find(a=>a.id===pick.id);if(a){A.add(a.id);N.add(a.from);N.add(a.to)}}
+  else if(pick){main=pick.id;N.add(main);for(const a of l.arrows)if((a.from===main||a.to===main)&&!gone(a.state)){A.add(a.id);N.add(a.from);N.add(a.to)}}
+  $("map").dataset.mode=mode;$("root").classList.toggle("editing",edit);
+  world.classList.toggle("focus",A.size+N.size>0&&!linking);
+  world.querySelectorAll(".node").forEach(e=>{const i=e.dataset.n,p=D.parts[i],on=N.has(i);e.classList.toggle("on",on);e.classList.toggle("near",on&&i!==main&&!s);e.querySelector(".de").textContent=say(p);e.setAttribute("aria-label",`${p.name}, ${typeOf(p)}${mode==="changes"?", "+STATE[p.state]:""}. ${say(p)}`)});
+  world.querySelectorAll(".zin").forEach(e=>e.classList.toggle("on",N.has(e.dataset.for)));
+  world.querySelectorAll(".edge").forEach(e=>e.classList.toggle("on",A.has(e.dataset.a)));
+  world.querySelectorAll(".lab").forEach(e=>{const a=l.arrows.find(a=>a.id===e.dataset.a);e.classList.toggle("on",A.has(a.id));e.innerHTML=`${s&&s.id===a.id?`<span class="n">${walk+1}</span>`:""}${esc(say(a))}${a.tech?`<small>[${esc(a.tech)}]</small>`:""}`})}
+const kindName={person:"Person",system:"Our system",outside:"Outside system",service:"Service",web:"Web app",database:"Database",queue:"Queue",module:"Part of a service"};
+function chrome(){const l=L(),chain=[];for(let k=level;k;k=parentOf(k))chain.unshift(k);
+  document.querySelectorAll("[data-mode-to]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.modeTo===mode));
+  $("crumbs").innerHTML=chain.map(k=>{const x=D.levels[k],n=esc(D.parts[x.of]?.name);return `<button type="button" data-level="${esc(k)}" ${k===level?'aria-current="true"':""}><small>${x.depth}. ${["","Context","Containers","Components"][x.depth]}</small>${x.box?"Inside "+n:"Around "+n}</button>`}).join('<span aria-hidden="true">›</span>');
+  $("keylist").innerHTML=Object.keys(kindName).filter(k=>l.parts.some(p=>D.parts[p].kind===k)).map(k=>`<li><i class="i-${k}"></i>${kindName[k]}</li>`).join("")+(mode==="changes"?["add","chg","rem","feel"].filter(s=>[...l.parts.map(p=>D.parts[p]),...l.arrows].some(x=>x.state===s)).map(s=>`<li><i class="i-${s}"></i>${s==="feel"?"Affected: same code, but it will notice":STATE[s]}</li>`).join(""):"")+`<li>Read an arrow as a sentence, from its start to its tip</li>`;
+  const st=steps();$("walkbtn").textContent=walk===null?"Step through it":"Stop stepping";$("walkbtn").disabled=!st.length;$("edit").hidden=edit||!artifact;
+  const w=$("walk");w.hidden=walk===null;$("key").hidden=walk!==null&&!phone.matches;
+  if(walk!==null){const s=st[walk];w.innerHTML=`<p>${sentence(s)}.</p>`+`<div class="row"><span>Step ${walk+1} of ${st.length}, ${mode==="today"?"today":"after the change"}</span><span class="grow"></span><button type="button" id="wb" ${walk?"":"disabled"}>Back</button>${walk<st.length-1?`<button type="button" class="go" id="wn">Next</button>`:mode==="today"?`<button type="button" class="go" id="wafter">Now after the change</button>`:`<button type="button" class="go" id="wx">Done</button>`}</div>`}}
+const field=(k,label,v,area)=>`<label for="f-${k}">${label}${area?`<textarea id="f-${k}" data-f="${k}">${esc(v)}</textarea>`:`<input id="f-${k}" data-f="${k}" value="${esc(v)}">`}</label>`;
+const pickf=(k,label,o,v)=>`<label for="f-${k}">${label}<select id="f-${k}" data-f="${k}">${Object.entries(o).map(([a,b])=>`<option value="${a}" ${a===v?"selected":""}>${esc(b)}</option>`).join("")}</select></label>`;
+const block=(h,t)=>t?`<div><h3>${h}</h3><p>${esc(t)}</p></div>`:"",close=`<button type="button" class="x" data-act="close">Close</button>`;
+const sentence=a=>{const n=i=>`<b>${esc(D.parts[i].name)}</b>`,t=say(a)||a.after||a.today;return `${n(a.from)} ${esc(t?t[0].toLowerCase()+t.slice(1):"connects to")} ${n(a.to)}`};
+function side(){const l=L(),el=$("side");let h="";
+  const p=sel?.t==="n"&&D.parts[sel.id],a=sel?.t==="a"&&l.arrows.find(a=>a.id===sel.id);
+  if(linking)h=`<h2>New arrow</h2><p>Click the box that the arrow goes to. It starts at <b>${esc(D.parts[linking].name)}</b>.</p><div class="btns"><button type="button" data-act="nolink">Cancel</button></div>`;
+  else if(p&&edit)h=`<div class="dtop"><h2>Edit box</h2>${close}</div><div class="stack">${field("name","Name",p.name)}${pickf("kind","Type",KIND,p.kind)}${field("tech","Technology",p.tech)}${pickf("state","What happens to it",STATE,p.state)}${p.state==="add"?"":field("today","Today",p.today,1)}${p.state==="same"?"":field("after",{rem:"Why it goes, or what takes over",feel:"Same, but what will it notice?"}[p.state]||"After",p.after,1)}${field("watch","Watch out (empty if nothing)",p.watch,1)}</div><div class="btns"><button type="button" data-act="link">Draw an arrow from here</button><button type="button" class="danger" data-act="delbox">${l.home.includes(sel.id)?"Delete box":"Take out of this diagram"}</button></div>`;
+  else if(p){const my=l.arrows.filter(a=>(a.from===sel.id||a.to===sel.id)&&!gone(a.state));h=`<div class="dtop"><div class="stack"><div><h2>${esc(p.name)}</h2><p class="sub">${esc(typeOf(p))}</p></div><div>${pill(p.state)}</div></div>${close}</div>${p.inside&&D.levels[p.inside]?`<div><button type="button" class="primary" data-in="${esc(p.inside)}">Zoom in</button></div>`:""}${block("Today",was(p))}${block("After",will(p))}${p.watch?`<div class="watch"><h3>Watch out</h3><p>${esc(p.watch)}</p></div>`:""}${my.length?`<div><h3>Its arrows</h3><div class="list">${my.map(a=>`<button type="button" data-a="${esc(a.id)}">${sentence(a)}</button>`).join("")}</div></div>`:""}`}
+  else if(a&&edit)h=`<div class="dtop"><h2>Edit arrow</h2>${close}</div><p>From <b>${esc(D.parts[a.from].name)}</b> to <b>${esc(D.parts[a.to].name)}</b>. Write the text so that it reads as a sentence between the two names.</p><div class="stack">${pickf("state","What happens to it",{same:"Same",add:"Added",chg:"Changed",rem:"Removed"},a.state)}${a.state==="add"?"":field("today","Today",a.today,1)}${["same","rem"].includes(a.state)?"":field("after","After",a.after,1)}${field("tech","Technology",a.tech)}</div><div class="btns"><button type="button" data-act="flip">Turn around</button><button type="button" class="danger" data-act="delarrow">Delete arrow</button></div>`;
+  else if(a){const s=t=>t?`${D.parts[a.from].name} ${t[0].toLowerCase()+t.slice(1)} ${D.parts[a.to].name}.`:"No connection.";h=`<div class="dtop"><div class="stack"><h2>${esc(D.parts[a.from].name)} to ${esc(D.parts[a.to].name)}</h2><div>${pill(a.state)}</div></div>${close}</div>${block("Today",s(a.state==="add"?"":a.today))}${block("After",s(a.state==="rem"?"":a.state==="same"?a.today:a.after))}${block("Technology",a.tech)}`}
+  else{const n=diff(BASE,D).length,wat=l.parts.filter(i=>D.parts[i].watch),zoom=l.parts.filter(i=>D.parts[i].inside&&D.levels[D.parts[i].inside]&&!gone(D.parts[i].state)),cnt=Object.keys(STATE).map(s=>[s,l.parts.filter(i=>D.parts[i].state===s).length]).filter(x=>x[1]);
+    h=`<div class="stack"><h2>${esc(titleOf(D,l))}</h2><p class="sub">${ABOUT[l.depth]}</p></div>`+(edit?`<p>Click a box or an arrow to change it. Drag a box to move it.</p><div class="btns"><button type="button" data-act="addbox">Add a box</button></div><div class="stack">${field("ltoday","How it works today",l.today,1)}${field("lafter","What changes",l.after,1)}</div>`
+    :`${mode!=="after"?block("Today",there(l.today)):""}${mode!=="today"?block("After",l.after):""}${mode==="changes"?`<div class="pills">${cnt.map(([s,c])=>`<span class="pill p-${s}">${SIGN[s]}${c} ${STATE[s].toLowerCase()}</span>`).join("")}</div>`:""}${wat.length&&mode!=="today"?`<div><h3>Watch out</h3><div class="list">${wat.map(i=>`<button type="button" data-n="${esc(i)}"><b>${esc(D.parts[i].name)}.</b> ${esc(D.parts[i].watch)}</button>`).join("")}</div></div>`:""}${zoom.length?`<div><h3>Look closer</h3><div class="btns">${zoom.map(i=>`<button type="button" data-in="${esc(D.parts[i].inside)}">Zoom in to ${esc(D.parts[i].name)}</button>`).join("")}</div></div>`:""}${n?`<div class="btns"><button type="button" data-act="edits">See ${n} edit${n>1?"s":""} made here</button></div>`:""}`)}
+  if(edit)h+=`<div class="save"><span id="status" role="status"></span><div class="btns"><button type="button" class="primary" id="save">Save</button><button type="button" id="discard">Discard</button></div></div>`;
+  el.innerHTML=h;el.classList.toggle("sheet",!!sel&&phone.matches&&walk===null);bar()}
+function bar(m){if(!$("save"))return;const d=dirty();$("save").disabled=!d||busy;$("discard").textContent=d?"Discard":"Stop editing";$("status").textContent=m||(busy?"Saving\u2026":d?"You have changes that are not saved.":"Nothing to save yet.")}
+const all=()=>{update();chrome();side()};
+let timer;function changed(){store.set(LS,KEY,dirty()?{from:savedText,design:D}:null);bar();clearTimeout(timer);timer=setTimeout(lists,300)}
+function lists(){$("words").innerHTML=wordsHtml(D);$("edits").innerHTML=editsHtml(BASE,D)}
+const select=(t,id)=>{sel=id?{t,id}:null;hover=null;walk=null;all();
+  if(id&&phone.matches)center([...world.querySelectorAll(t==="n"?".node":".lab")].find(e=>(e.dataset.n??e.dataset.a)===id))};
+/* On a phone, bring what is lit into the middle of the map. */
+function center(e){if(!e)return;const r=$("map").getBoundingClientRect(),q=e.getBoundingClientRect();setCam({k:cam.k,x:cam.x+r.left+r.width/2-(q.left+q.width/2),y:cam.y+r.top+r.height*.4-(q.top+q.height/2)},true)}
+function setMode(m){mode=m;if(walk!==null)walk=steps().length?0:null;if(sel?.t==="a"&&gone(L().arrows.find(a=>a.id===sel.id)?.state)||sel?.t==="n"&&gone(D.parts[sel.id]?.state))sel=null;all();keep()}
+function step(i){walk=i;sel=hover=null;all();if(i!==null&&phone.matches)center(world.querySelector(".lab.on"))}
+const ACT={close(){select()},nolink(){linking=null;all()},link(){linking=sel.id;all()},edits(){lists();$("text").showModal()},
+  addbox(){const l=L(),id=uid("box-"),kind={1:"outside",2:"service",3:"module"}[l.depth];D.parts[id]={kind,tech:"",name:"New box",state:"add",today:"",after:"",watch:""};
+    const [w,h]=size(),q=l.parts.filter(i=>inner(l,i)).concat(l.depth===1?l.parts:[]).map(i=>l.pos[i]),x=q.length?Math.min(...q.map(p=>p[0])):0;let y=q.length?Math.max(...q.map(p=>p[1]))+h+100:0;
+    while(l.parts.some(i=>Math.abs(l.pos[i][0]-x)<w+20&&Math.abs(l.pos[i][1]-y)<h+20))y+=h+100;
+    l.pos[id]=[x,y];l.parts.push(id);l.home.push(id);if(mode==="today")mode="changes";sel={t:"n",id};redraw();fit(true);all();changed();$("f-name").focus();$("f-name").select()},
+  delbox(){const l=L(),n=sel.id;for(const a of l.arrows.filter(a=>a.from===n||a.to===n))cut(l,a.id);l.parts=l.parts.filter(i=>i!==n);delete l.pos[n];if(l.home.includes(n)){for(const [k,x] of Object.entries(D.levels)){for(const a of x.arrows.filter(a=>a.from===n||a.to===n))cut(x,a.id);x.parts=x.parts.filter(i=>i!==n);x.home=x.home.filter(i=>i!==n);delete x.pos[n];if(x.of===n&&k!=="services"){for(const i of x.home)delete D.parts[i];delete D.levels[k]}}
+      if(D.levels.services?.of!==n)delete D.parts[n]}sel=null;redraw();all();changed()},
+  delarrow(){cut(L(),sel.id);sel=null;redraw();all();changed()},
+  flip(){const a=L().arrows.find(a=>a.id===sel.id);[a.from,a.to]=[a.to,a.from];a.route=null;redraw();all();changed()}};
+function cut(l,id){l.arrows=l.arrows.filter(a=>a.id!==id)}
+function join(to){const l=L(),id=uid("arrow-");if(to===linking)return;l.arrows.push({id,from:linking,to,state:"add",today:"",after:"uses",tech:"",route:null});linking=null;if(mode==="today")mode="changes";sel={t:"a",id};redraw();all();changed();$("f-after").focus();$("f-after").select()}
+$("side").addEventListener("input",e=>{const k=e.target.dataset.f,v=e.target.value;if(!k)return;
+  if(k==="ltoday")L().today=v;else if(k==="lafter")L().after=v;
+  else{const o=sel.t==="n"?D.parts[sel.id]:L().arrows.find(a=>a.id===sel.id);o[k]=v;redraw();chrome();if(k==="state"){side();$("f-state").focus()}}changed()});
+let moved=false;
+document.addEventListener("click",e=>{const q=s=>e.target.closest(s);if(moved)return;let b;
+  if(b=q("[data-mode-to]"))setMode(b.dataset.modeTo);else if(b=q("[data-act]"))ACT[b.dataset.act]();else if(b=q("[data-in]"))go(b.dataset.in,b.dataset.for);else if(b=q("[data-level]"))go(b.dataset.level);
+  else if(b=q("[data-n]"))linking?join(b.dataset.n):select("n",sel?.id===b.dataset.n&&b.classList.contains("node")&&!edit?null:b.dataset.n);else if(b=q("[data-a]"))select("a",b.dataset.a);
+  else if(q("#walkbtn"))step(walk===null?0:null);else if(q("#wn"))step(walk+1);else if(q("#wb"))step(walk-1);else if(q("#wx"))step(null);else if(q("#wafter")){walk=0;setMode("after")}
+  else if(q("#textbtn")){lists();$("text").showModal()}else if(q("#textclose"))$("text").close();else if(q("#edit")){edit=true;all()}
+  else if(q("#zi"))zoomAt(1.3);else if(q("#zo"))zoomAt(1/1.3);else if(q("#fit"))fit(true);else if(q("#save"))save();else if(q("#discard"))discard();
+  else if(q("#map")&&!q(".key,.walk,.head")&&(sel||linking)){linking=null;select()}});
+document.addEventListener("dblclick",e=>{const n=e.target.closest(".node");const i=n&&D.parts[n.dataset.n]?.inside;if(i&&!edit)go(i,n.dataset.n)});
+document.addEventListener("keydown",e=>{const t=e.target.closest?.(".node,.lab");if(t&&(e.key==="Enter"||e.key===" ")){e.preventDefault();const f=t.dataset.n?`.node[data-n="${CSS.escape(t.dataset.n)}"]`:`.lab[data-a="${CSS.escape(t.dataset.a)}"]`;t.click();world.querySelector(f)?.focus()}
+  else if(e.key==="Escape"&&!$("text").open){walk!==null?step(null):(linking=null,select())}
+  else if(walk!==null&&!e.target.closest?.("textarea,input")&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){const n=walk+(e.key==="ArrowRight"?1:-1);if(n>=0&&n<steps().length)step(n)}});
+$("vp").addEventListener("mouseover",e=>{if(!matchMedia("(hover:hover)").matches||grab)return;const n=e.target.closest(".node")?.dataset.n||null;if(n!==hover&&!sel&&walk===null){hover=n;update()}});
+$("vp").addEventListener("mouseleave",()=>{if(hover){hover=null;update()}});
+/* pan, zoom and drag */
+let last=0;
+function zoomAt(f,px,py){const r=$("map").getBoundingClientRect();px??=r.width/2;py??=r.height/2;const k=Math.min(3,Math.max(.25,cam.k*f)),q=k/cam.k,now=performance.now();if(now-last<900)return;
+  if(f<1&&k<fitK*.62&&parentOf(level)){last=now;return go(parentOf(level))}
+  if(f>1&&k>fitK*1.9&&!edit){const x=(px-cam.x)/cam.k,y=(py-cam.y)/cam.k,[w,h]=size(),i=L().parts.find(i=>{const p=L().pos[i];return D.parts[i].inside&&!gone(D.parts[i].state)&&x>=p[0]&&x<=p[0]+w&&y>=p[1]&&y<=p[1]+h});if(i){last=now;return go(D.parts[i].inside,i)}}
+  setCam({k,x:px-(px-cam.x)*q,y:py-(py-cam.y)*q})}
+$("map").addEventListener("wheel",e=>{if(e.target.closest(".key,.walk"))return;e.preventDefault();const r=$("map").getBoundingClientRect();zoomAt(Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*(e.ctrlKey?.01:.003)),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+let grab=null;
+$("map").addEventListener("pointerdown",e=>{moved=false;if(e.button||e.target.closest(".key,.walk,.head,.zoom,.zin"))return;const n=edit&&e.target.closest(".node")?.dataset.n;
+  grab={n,x:e.clientX,y:e.clientY,c:{...cam},p:n&&[...L().pos[n]]}});
+addEventListener("pointermove",e=>{if(!grab)return;const dx=e.clientX-grab.x,dy=e.clientY-grab.y;if(!moved&&Math.hypot(dx,dy)<5)return;
+  if(!moved){moved=true;$("map").classList.add("pan");if(grab.n)for(const a of L().arrows)if(a.from===grab.n||a.to===grab.n)a.route=null}
+  if(grab.n){L().pos[grab.n]=[Math.round((grab.p[0]+dx/cam.k)/5)*5,Math.round((grab.p[1]+dy/cam.k)/5)*5];redraw()}else setCam({k:cam.k,x:grab.c.x+dx,y:grab.c.y+dy})});
+const drop=()=>{if(grab&&moved){if(grab.n){sel={t:"n",id:grab.n};all();changed()}setTimeout(()=>moved=false,0)}grab=null;$("map").classList.remove("pan")};addEventListener("pointerup",drop);addEventListener("pointercancel",drop);
+/* saving */
+let sure;function discard(){if(dirty()&&!sure){$("discard").textContent="Discard all changes?";sure=setTimeout(()=>{sure=null;bar()},4000);return}
+  clearTimeout(sure);sure=null;D=copy(SAVED.design);edit=false;sel=walk=linking=null;store.set(LS,KEY,null);redraw();fit(true);all();lists()}
+const RESET=":root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}";
+const documentHtml=()=>`<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${RESET}</style></head><body>\n`+`<title>${esc(TITLE)}</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n<style id="css">${$("css").textContent}</style>\n${SHELL}\n<script type="application/json" id="data">${JSON.stringify({title:TITLE,design:D,base:BASE}).replace(/</g,"\\u003c")}<\/script>\n<script id="app">${$("app").textContent}<\/script>\n</body></html>`;
+const WHY={conflict:"Someone saved a newer version first. The page will reload, and your changes stay here to open again.",not_writer:"You can look at this page but not change it. Your changes are not saved.",rate_limited:"Too many saves in a short time. Wait a minute and save again."};
+async function save(){if(!artifact||busy||!dirty())return;busy=true;bar();keep();try{await artifact.publish(documentHtml());store.set(LS,KEY,null);bar("Saved. The page is reloading.")}catch(e){busy=false;bar(WHY[e?.code]||"The save did not work. Your changes are still here, so try again.")}}
+function begin(){const d=store.get(LS,KEY);if(!d?.design?.levels)return;if(JSON.stringify(d.design)===savedText){store.set(LS,KEY,null);return}
+  const open=()=>{D=d.design;edit=true;sel=null;redraw();fit();all();lists()};if(d.from===savedText)return open();
+  $("side").insertAdjacentHTML("afterbegin",`<div class="watch stack" id="notice"><p>The page changed while you had edits that were not saved.</p><div class="btns"><button type="button" id="n-open">Open my edits</button><button type="button" id="n-drop">Drop them</button></div></div>`);
+  $("n-open").onclick=open;$("n-drop").onclick=()=>{store.set(LS,KEY,null);$("notice").remove()}}
+$("title").textContent=TITLE;world=draw();$("vp").append(world);all();fit();
+new ResizeObserver(()=>fit()).observe($("map"));
+phone.addEventListener("change",()=>side());
+(async()=>{try{artifact=await window.claude?.use?.("artifact")??null}catch{}if(!artifact)return;
+  try{const u=await window.claude.use("user");if(u&&!await u.canEdit()){artifact=null;return}}catch{}chrome();begin()})();
+</script>

@@ -24,6 +24,8 @@ This is where code gets written. Every PR follows the same cycle: plan → imple
 
 Run `python3 <skill-dir>/scripts/validate_tasks.py <feature> --execute`. Run it when Tasks was skipped too. A Small feature has no `spec.md`, so there is nothing for it to read: skip it. Execute starts only when `spec.md`, and `design.md` and `tasks.md` when they exist, carry `**Approved**: <date> - user: "<their words>"`. A missing line means the user has not approved: present and stop, never write it yourself. The same run executes the `**Build**:` line once, the one in `spec.md` when there is no `tasks.md`; a command red before any change is not the repo's gate: name the repo's own commands, and when those are red, tell the user and stop.
 
+When design.md has a `**Page**:` line, read the page and its comments for the whole picture, and carry over what the user edited there first ([design.md](design.md) step 2, "The user edits the page").
+
 ### 0. List the PRs (MANDATORY when Tasks phase was skipped)
 
 If there is no `tasks.md` for this feature, you MUST list the PRs before writing any code. This is non-negotiable - it prevents the agent from losing focus and doing too many things at once.
