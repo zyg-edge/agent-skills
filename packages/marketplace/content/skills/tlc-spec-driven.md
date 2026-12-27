@@ -24,8 +24,9 @@ Depth scales with the work. A three-file change gets a one-line spec and no task
 
 - `references/specify.md`, `discuss.md`: the spec template, EARS patterns, the implicit-requirement table, the closure gate, capture rules, and the `context.md` template.
 - `references/design.md`, `tasks.md`: the design template with its risks table, plus the coverage matrix, gate tiers and proof syntax used for tasks.
-- `references/implement.md`, `coding-principles.md`: the per-task cycle, rules against weakening tests, the setup for a `commit-msg` hook, and the voice rules for generated documents.
-- `references/validate.md`, `verify-screens.md`, `sub-agents.md`: the Verifier's brief, how the screen inventory works, batch packing with worked examples, and a model tier for each role.
+- `references/implement.md`, `coding-principles.md`: the per-task cycle, rules against weakening tests, and the voice rules for generated documents.
+- `references/commit-format.md`: how the repo's own commit format is saved and corrected, and the setup for a `commit-msg` hook.
+- `references/validate.md`, `verify-screens.md`: the Verifier's brief, and how the screen inventory works.
 - `references/memory.md`, `lessons.md`: the `STATE.md` format, how a pause and resume are checked against git, and the lesson signal types.
 - `scripts/validate_spec.py`, `validate_tasks.py`, `validate_verification.py`: the structural gates. Exit code 1 blocks the next step.
 - `scripts/check_proofs.py`: runs the proofs one at a time with no timeout and writes `proofs.md`. On Windows it runs them in Git Bash.

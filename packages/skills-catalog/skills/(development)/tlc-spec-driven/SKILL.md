@@ -4,12 +4,10 @@ description: Feature planning and implementation with 4 adaptive phases (Specify
 license: CC-BY-4.0
 metadata:
   author: Felipe Rodrigues - github.com/felipfr
-  version: 5.5.0
+  version: 5.5.1
 ---
 
 # Tech Lead's Club - Spec-Driven Development
-
-Plan and implement features with precision. Parallel queues of small PRs. Right tools. Zero ceremony.
 
 ```
 ┌──────────┐   ┌──────────┐   ┌─────────┐   ┌─────────┐
@@ -22,71 +20,63 @@ Plan and implement features with precision. Parallel queues of small PRs. Right 
 
 ## Critical Rules (read before acting)
 
-**Loading this skill's files.** Reference files live under `references/` in this skill's own directory (where this `SKILL.md` resides). Resolve them relative to the skill directory, never the workspace root. When a step tells you to read a reference, read it to the end before acting.
+**Files and scripts.** `<skill-dir>` is the directory that holds this `SKILL.md`. References live in `<skill-dir>/references/`; when a step tells you to read one, read it to the end before acting. Scripts run as `python3 <skill-dir>/scripts/<name>.py ...`, never `python3 scripts/...`; on Windows, where `python3` may be the Microsoft Store alias, use `python` or `py -3`. `.specs/` is relative to the project root (pass `--root` when the cwd is elsewhere). Run a script rather than read it: its messages say what to change.
 
-**Running this skill's scripts.** Every `scripts/*.py` lives under that same skill directory: run `python3 <skill-dir>/scripts/<name>.py ...`, never `python3 scripts/...` from the project root. Project data under `.specs/` is read and written relative to the project root (pass `--root` when the cwd is elsewhere). Run a script rather than read it: its messages say what to change. On Windows, where `python3` may be the Microsoft Store alias, run `python` or `py -3`.
+**The contract. It holds for every PR, even if you never open a reference:**
 
-**Execution contract - every PR, non-negotiable (holds even if you do not open the reference files):**
+1. **Ask, then stop for approval.** Every gray area that is the user's - scope, product behaviour, a departure from a binding source - is asked before the spec is presented; an assumption never stands in for one. When nobody is there to answer, end your turn with the questions. There are three stops for a human: the spec, the design and the tasks, each when the feature has that file. Before any task is written, the user also agrees to the split into queues. An approval is written in its file as `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; one the user did not give is never written. Every answer goes into its file in the turn it arrives, verbatim under spec.md `## Answers` with the criteria that carry it: the chat does not survive a compaction. An Assumptions row with `Confirmed? n` is a question not yet asked, and none survives the approval.
+2. **The plan is read cold before it is built.** A feature with a `design.md` and no binding capture gets one round with one fresh sub-agent that never saw the chat. Every finding is resolved before the design is presented ([review.md](references/review.md)).
+3. **Tests derive from the spec's criteria** and assert the outcomes the spec defines; they never mirror the implementation. Never weaken, skip or delete a test to make it pass.
+4. **Queues of small PRs move at the same time:** a base per service for what they share, a queue per sub-feature that waits only for the base, and a finish when something has to be switched on ([tasks.md](references/tasks.md)). One session builds one queue, PR by PR, in the main window, with no worker sub-agents; the user starts a session for each other queue. Each PR changes one service, stays within the repo's size and names the requirements it finishes.
+5. **The gate passes before a PR is done:** the test runner decides, not self-assessment. One commit per PR, never two PRs in one, with its box in `tasks.md` checked before the commit, and inside it when the repo tracks `.specs/`. Where the repo ignores `.specs/`, never force it in.
+6. **Every requirement has a test named after its ID** (`BILL-02 suspends the account on a failed charge`), and `check_proofs.py` proves each one by that name. What a test does not prove goes in an optional `## Checks`.
+7. **Author is not verifier.** After the last PR and a green `check_proofs.py`, a fresh Verifier always runs, once, never prompted. It reports only wrong behavior that a probe confirmed. Done means every finding is closed by a commit, or by the user's words, and `validate_verification.py` exits 0 ([implement.md](references/implement.md) step 10).
+8. **A screen is held to its design.** A capture that comes with the request binds unless the user called it inspiration, and its criterion cites the file. A fresh screens sub-agent retakes and judges each state it draws ([verify-screens.md](references/verify-screens.md)).
+9. **Every rule that changes what a user sees** - filtering, searching, sorting and counting included - runs in a layer the repo's tests reach.
+10. **Blast radius:** approving a spec, a design or tasks authorizes local implementation and local commits only. `git push`, force-push, deploy, production DB changes, and any other remote, externally visible or destructive operation need an explicit go-ahead for that action.
 
-1. **Ask, then stop for approval.** Every gray area that is the user's - scope, product behaviour, a departure from a binding source - is asked before the spec is presented; an assumption never stands in for one. There are three stops for a human: approving the spec, the design and the tasks, each when the feature has that file. Tasks has one more before it: the user agrees to the split into queues before any task is written. When nobody is there to answer, end your turn with the questions. Each approval is written as `**Approved**: <date> - user: "<their words>"` in spec.md, design.md and tasks.md; one the user did not give is never written. Every answer goes into its file in the turn it arrives, quoted verbatim under spec.md `## Answers` with the criteria that carry it - the chat does not survive a compaction. An Assumptions row with `Confirmed? n` is a question not yet asked: ask it before the approval; none survives it.
-2. **The plan is read cold before it is built.** A feature with a `design.md` and no binding capture gets one fresh sub-agent that never saw the chat. It reports what contradicts the code, what nobody decided and the failures nothing handles; you resolve each finding as fixed, contested with a file, or escalated to the user. Only then is the design presented for approval. One round ([review.md](references/review.md)).
-3. Tests derive from the spec's acceptance criteria and assert spec-defined outcomes - they never mirror the implementation.
-4. A feature is divided into queues of small PRs that move at the same time: a base per service for what they share, a queue per sub-feature that waits only for the base, and a finish when something has to be switched on ([tasks.md](references/tasks.md)). One session builds one queue, PR by PR; each PR changes one service, stays within the repo's size, and names the requirements it finishes. When the last PR of a goal is done, `check_proofs.py --closed` proves that goal before the next PR. The gate must pass before a PR is done - the test runner decides, not self-assessment. One commit per PR, with `tasks.md` marked complete before it - and inside it when the repo tracks `.specs/`; where the repo ignores `.specs/`, the commit holds only the code and its tests, and never forces them in. Never two PRs in one commit; never weaken, skip, or delete tests to make them pass - `check_commit.py` refuses a commit that does.
-5. **Every requirement has a test named after its ID** (`BILL-02 suspends the account on a failed charge`). tasks.md names the commands that run the feature's tests and print each test's name, one `**Run <name>**:` line each; what a test does not prove - a screen's picture, a walk - goes in an optional `## Checks`, naming the requirement it covers. After the LAST PR, `check_proofs.py` runs each `Run` line once at `HEAD`, one at a time, passes each requirement whose ID a green run prints, and runs the build; then a fresh **Verifier** (author ≠ verifier) runs **always**, never prompted - it reads the diff against the spec and the user's quoted answers, confirms each suspected Major behavior with one throwaway probe at `HEAD`, and reports only what a probe showed wrong; anything else, a weak test included, is a note. Done means every finding is closed by a commit, or by the user's decision in their words, and `validate_verification.py` exits 0.
-6. **A screen is held to its design.** A capture that comes with the request binds unless the user called it inspiration; its criterion cites the capture file. Each state a capture draws is saved as `captures/<capture>.running.png` from a browser window at the capture's size - an image resized afterwards shows another layout - and a fresh screens sub-agent retakes and judges it ([verify-screens.md](references/verify-screens.md)).
-7. **Where rules run.** Every rule that changes what a user sees - including filtering, searching, sorting and counting - runs in a layer the repo's tests reach.
-8. **Blast radius:** approving a spec, a design or tasks authorizes local implementation and local commits only. `git push`, force-push, deploy, production DB changes, and other remote or destructive operations need an explicit go-ahead for that action.
-
-**Deterministic gates run before human review - not from memory.** A non-zero exit means STOP and fix:
+**The scripts are the gates.** A non-zero exit means STOP and fix:
 
 | When | Command |
 | --- | --- |
-| Before presenting the spec | `validate_spec.py <feature>` - the size and its reason, EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
-| Before presenting the tasks | `validate_tasks.py <feature>` - a design.md when the size is Large or Complex, the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, its `## What Changes` tables can be read, the split agreed in the user's words, no more than three PRs unless the size is Large or Complex, no queue waiting for another, each PR with its service, its size and the IDs it closes or why none, every requirement closed by one PR, `PR gate`, `Run` and `**Build**:` lines, a proof on each optional check |
-| When you show the design | `draw_design.py <feature>` - what changes, as a C4 map to publish and as text; `--page <saved page>` lists the edits the user made on it, to copy into design.md first |
-| When you show the split or the tasks | `draw_plan.py <feature>` - the queues as a page to publish, and as text |
-| Before the first PR | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: `spec.md` then owes the `**Build**:` line. Small has no `spec.md` and skips it |
-| Before each commit | `check_commit.py --message "<msg>"` - the message, and no test deleted, skipped, suppressed or with assertions lost against `HEAD`; it also prints what follows the last PR |
-| When the last PR of a goal is done | `check_proofs.py <feature> --closed` (`--queue "Queue B"` when queues are built in several sessions) - the requirements of the PRs checked off, no build |
-| After the last PR, and after the fix | `check_proofs.py <feature>` - one row per requirement, writes `proofs.md` |
-| Before declaring the feature done | `validate_verification.py <feature>` - proofs green at the last code commit (only `.specs/` files other than spec.md and tasks.md may change after it), clean tree, findings closed (a commit, or the user's words), a Large or Complex feature has its design.md and tasks.md, pictures judged in round 1 or 2 (a row the user accepted passes), walk logged, every approval written |
+| Before presenting the spec | `validate_spec.py <feature>` |
+| When you show the design | `draw_design.py <feature>`; `--page <saved page>` lists the edits the user made on it, to copy into design.md first |
+| When you show the split or the tasks | `draw_plan.py <feature>` |
+| Before presenting the tasks | `validate_tasks.py <feature>` |
+| Before the first PR, with no `tasks.md` too (Small has no `spec.md` and skips it) | `validate_tasks.py <feature> --execute` |
+| Before each commit | `check_commit.py --message "<msg>"` |
+| When the last PR of a goal is done, before the next PR | `check_proofs.py <feature> --closed` (`--queue "Queue B"` when queues are built in several sessions) |
+| After the last PR, and after the fix | `check_proofs.py <feature>`, which writes `proofs.md` |
+| Before declaring the feature done | `validate_verification.py <feature>` |
 | After editing a script or a template | `selftest.py` |
 
-Skip a script only when no code-execution tool is available; then perform the same checks by reading the artifact.
+Skip a script only when no code-execution tool is available; then make the same checks by reading the artifact. The reference for each phase lists them.
 
-**Before Execute:** read [implement.md](references/implement.md) completely and run `validate_tasks.py <feature> --execute` (not for Small), which also requires every approval in the user's words. The PRs are built in the main window, one at a time.
+**Write each fact once.** A criterion lives in spec.md, a user's answer under its `## Answers`, a build decision in design.md, how the repo tests in STATE.md `## Testing`, the queues and their PRs in tasks.md. Every other file names it by its ID.
 
-**Write each fact once.** A criterion lives in spec.md, a user's answer under `## Answers`, a build decision in design.md, how the repo tests in STATE.md `## Testing`, the queues and their PRs in tasks.md. Every other file names it by its ID; nothing is copied to be kept in step by hand.
+## Auto-Sizing
 
-## Auto-Sizing: The Core Principle
+**The complexity determines the depth.** Before starting a feature, assess its scope, say the size to the user, and apply only what it needs:
 
-**The complexity determines the depth, not a fixed pipeline.** Before starting any feature, assess its scope, say the size to the user, and apply only what's needed:
+| Scope | What | Specify | Design | Tasks | Execute |
+| --- | --- | --- | --- | --- | --- |
+| **Small** | ≤3 files, one sentence | One-liner spec, in chat | Skip | Skip | Implement + verify inline |
+| **Medium** | Clear feature, ≤3 PRs | Brief spec | Skip - design inline | Skip - PRs implicit | Implement + verify |
+| **Large** | More than 3 PRs | Full spec + requirement IDs | Today and after, per level + components | PRs + checks | Implement + verify per PR |
+| **Complex** | Ambiguity, new domain | Full spec + [discuss gray areas](references/discuss.md) | [Research](references/design.md) + architecture | PRs + checks | Implement + [interactive UAT](references/validate.md) |
 
-| Scope       | What                     | Specify                                                 | Design                                          | Tasks                         | Execute                                               |
-| ----------- | ------------------------ | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
-| **Small**   | ≤3 files, one sentence   | One-liner spec (inline)                                 | Skip                                            | Skip                          | Implement + verify inline                             |
-| **Medium**  | Clear feature, ≤3 PRs    | Spec (brief)                                            | Skip - design inline                            | Skip - PRs implicit           | Implement + verify                                    |
-| **Large**   | More than 3 PRs          | Full spec + requirement IDs                             | Today and after, per level + components         | PRs + checks                  | Implement + verify per PR                             |
-| **Complex** | Ambiguity, new domain    | Full spec + [discuss gray areas](references/discuss.md) | [Research](references/design.md) + architecture | PRs + checks                  | Implement + [interactive UAT](references/validate.md) |
+- **The number of PRs separates Medium from Large,** not the number of services or queues: count the base, the queues and the finish together, and three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 PRs, <why>`.
+- **Specify and Execute are always required.** Large and Complex always have a design.md and a tasks.md.
+- **Medium gets a design** when the change is not straightforward (an architectural decision, a new pattern, component interactions to plan), and tasks when its PRs are not obvious. With no tasks.md, two kinds of line go at the end of `spec.md`: one `**Run <name>**:` line for each command that runs the feature's tests and prints each test's name, and the `**Build**:` line. Execute then starts by listing the PRs. More than three makes the feature Large.
+- **Discuss runs within Specify** when there are gray areas that need the user, or when the feature has any of these: persistence or state, external calls, auth, payments, concurrency, state transitions.
+- **Interactive UAT runs within Execute** only for user-facing features with complex behavior.
 
-**Rules:**
+**The user knows the size,** because it decides which stops they get:
 
-- **The number of PRs separates Medium from Large**, not the number of services or queues: count the base, the queues and the finish together, and three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 PRs, <why>`
-- **Specify and Execute are always required** - you always need to know WHAT and DO it
-- **Large and Complex always have a design.md and a tasks.md**: `validate_tasks.py` refuses them without, because each stop hangs on its file
-- **Design is skipped** for Small, and for Medium when the change is straightforward (no architectural decisions, no new patterns)
-- **Tasks is skipped** for Small, and for Medium when there are ≤3 obvious PRs (they become implicit in Execute); the `Run` and `**Build**:` lines then go at the end of `spec.md`
-- **Discuss is triggered within Specify** when the agent detects gray areas that need user input, or when the feature has any implicit-requirement dimension present (persistence/state, external calls, auth, payments, concurrency, state transitions)
-- **Interactive UAT is triggered within Execute** only for user-facing features with complex behavior
-
-**The user knows the size.** It decides which stops they get, so it is never picked in silence:
-
-- **Say the size when you present the spec:** the size, why, and the stops it brings. Write it as `**Size**: <size> - <reason>` in spec.md. For Small there is no spec.md: say it in chat, in one line. Change it when the user asks.
-- **Judge the size again** when the spec, the design, the split or the tasks are finished, and when the build shows more work than planned.
-- **When it changes,** tell the user the new size, why it changed and which stops that adds or drops, and update the `**Size**:` line in the same turn.
-- **When it gets smaller,** ask the user before you drop a stop, and keep the stop until they agree.
-
-**Safety valve:** Even when Tasks is skipped, Execute ALWAYS starts by listing the PRs inline (see [implement.md](references/implement.md)). If that listing reveals more than three PRs, STOP: the feature is Large, so tell the user, and write the `design.md` and the `tasks.md` it owes.
+- **Say it when you present the spec:** the size, why, and the stops it brings. Write it as `**Size**: <size> - <reason>` in spec.md; for Small, say it in chat in one line. Change it when the user asks.
+- **Judge it again** when the spec, the design, the split or the tasks are finished, and when the build shows more work than planned.
+- **When it changes,** tell the user the new size, why, and which stops that adds or drops, and update the `**Size**:` line in the same turn. A feature that became Large owes its `design.md` and `tasks.md` before the build goes on.
+- **When it gets smaller,** keep each stop until the user agrees to drop it.
 
 ## .specs Structure
 
@@ -101,70 +91,39 @@ Skip a script only when no code-execution tool is available; then perform the sa
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
         ├── design.md        # Today and after for each level that changes, what it means for the existing parts, components, and the mechanism behind each Must never row (only for Large/Complex)
-        ├── design-map.html # drawn by draw_design.py from design.md; the published page can be edited, this file never
+        ├── design-map.html  # drawn by draw_design.py from design.md; the published page can be edited, this file never
         ├── review.md        # the cold reviewer's findings, each resolved
         ├── tasks.md         # Gate, Run and Build lines; the split, the queues and their PRs; ## Handoff
-        ├── pr-plan.html    # drawn by draw_plan.py from tasks.md, never edited or committed
+        ├── pr-plan.html     # drawn by draw_plan.py from tasks.md, never edited or committed
         ├── proofs.md        # written by check_proofs.py: every proof at HEAD, and each run's output
         ├── screens.md       # the screens sub-agent's inventory and verdict, per picture
         └── verification.md  # the Verifier's findings, each closed by a commit, and its notes
 ```
 
-**Create artifacts lazily.** Write each file only when its phase produces content - never scaffold empty `context.md`, `design.md`, or `tasks.md` up front. Absence is the correct state for a skipped phase.
+Write each file only when its phase produces content; never scaffold an empty one.
 
 ## Workflow
 
-**New feature:**
+**New feature:** Specify → (Design) → (Tasks) → Execute.
 
-1. Specify → (Design) → (Tasks) → Execute (depth auto-sized)
+**Resume, in a new session or after a compaction:** re-read this file, because a summary keeps the task and not these rules, then follow Resume in [memory.md](references/memory.md). Evidence in the files and git wins over a note.
 
-**Resume work - a new session, or after a compaction:**
+**Load only what the current step needs.** Never load several feature specs or several architecture docs at once.
 
-1. Re-read this file, then the reference for the phase the files show. A summary keeps the task, not these rules.
-2. Read `.specs/STATE.md` Decisions and the feature's files - `spec.md`, `design.md` and `tasks.md` (their `**Approved**:` lines, marks and `## Handoff`), `proofs.md`, `verification.md`, `screens.md` - and reconcile them against git: evidence wins over a note. Where each file puts you: [memory.md](references/memory.md).
-3. After a compaction in the middle of a run, continue when the files and git agree; stop only on a conflict. In a new session, propose the reconciled next step before writing code.
-
-## Context Loading Strategy
-
-Load only what the current step needs:
-
-- `.specs/STATE.md` - Decisions section (read at Specify and Design, re-read on resume); Handoff section (read on resume only)
-- confirmed lessons - load at Specify and Design via `python3 <skill-dir>/scripts/lessons.py list --status confirmed` ([lessons.md](references/lessons.md)); confirmed only, never candidates
-- spec.md, context.md, design.md, tasks.md - when the step works from them
-
-Never load several feature specs or several architecture docs at once.
-
-## Sub-Agent Delegation
-
-**PRs run in the main window**, one at a time; no worker sub-agents. Queues run in parallel in sessions the user starts, one each ([implement.md](references/implement.md), step 1). A queue too long for one window goes on in a new session, from the files.
-
-**Verifier and screens sub-agent (always-on, never prompted):** after the final PR, run `check_proofs.py`, then dispatches both in parallel over the same `HEAD` - the Verifier with [validate.md](references/validate.md), the screens sub-agent with [verify-screens.md](references/verify-screens.md) when a criterion cites a capture. Each dispatch is written on the `**Dispatched:**` line of tasks.md `## Handoff` before it is sent, so a compacted session waits instead of sending a second. Every finding is fixed in one pass; round 2 is `check_proofs.py` again and the screens sub-agent on the rows that differed, with `**Round**: 2` in screens.md. No second Verifier and no third round - not for a fix, nor for the user's decision on a finding, which is built in that fix pass and proven by `check_proofs.py`; what still fails goes to the user. A Verifier that finds a report already judged at another commit refuses. Then the gate, then lessons ([lessons.md](references/lessons.md)).
-
-**Model tier per role** (only if the harness supports choosing a model per sub-agent): Design on a high-reasoning tier, the Verifier mid-to-high. Rubric in [sub-agents.md](references/sub-agents.md).
-
-**Standalone fallback:** without sub-agents, run `validate.md` and `verify-screens.md` each in a new session after the final commit and write `self-verified` in the report; the gate warns.
-
-## Commands
-
-**Feature-level (auto-sized):**
-| Trigger Pattern | Reference |
-|----------------|-----------|
+| The user says | Read |
+| --- | --- |
 | Specify feature, define requirements | [specify.md](references/specify.md) |
 | Discuss feature, capture context, how should this work | [discuss.md](references/discuss.md) |
 | Design feature, architecture | [design.md](references/design.md) |
 | Break into tasks, create tasks | [tasks.md](references/tasks.md) |
-| Implement PR, build, execute | [implement.md](references/implement.md) |
+| Implement PR, build, execute | [implement.md](references/implement.md), completely, before any code |
 | Validate, verify, test, UAT, walk me through it | [validate.md](references/validate.md) |
 | Judge the screens against the design | [verify-screens.md](references/verify-screens.md) |
+| Record decision, pause work, end session, resume work, continue | [memory.md](references/memory.md) |
+| A commit message is refused, or the project's first commit | [commit-format.md](references/commit-format.md) |
+| Load, record or distill lessons | [lessons.md](references/lessons.md) |
 
-**Memory:**
-| Trigger Pattern | Reference |
-|----------------|-----------|
-| Record decision, this is a project-level decision | [memory.md](references/memory.md) |
-| Pause work, end session, I need to stop | [memory.md](references/memory.md) |
-| Resume work, continue, pick up where we left off | [memory.md](references/memory.md) |
-| Load lessons, what have we learned, apply past lessons | [lessons.md](references/lessons.md) |
-| Record lesson, distill lessons (runs after the gate) | [lessons.md](references/lessons.md) |
+**Model tier,** only when the harness can choose a model per sub-agent: a high-reasoning tier for Design, mid-to-high for Specify, Tasks and the Verifier, and never the cheapest for the Verifier. No gate depends on it.
 
 ## Knowledge
 
@@ -183,8 +142,6 @@ Facts you look up, decisions you ask. Look in the codebase and its conventions f
 
 Test runners: none is built in. `check_proofs.py` runs the commands tasks.md names as the project runs them, one at a time, with no timeout; a run's own parallelism is whatever the project configured ([tasks.md](references/tasks.md)).
 
-## Output Behavior
+## Output
 
-**Do the work; do not narrate the machinery.** Produce the right artifact for the phase instead of announcing the phase. The user judges the output.
-
-**Write generated artifacts in a plain, decided voice.** Specs, decisions, reports, commit messages and chat summaries follow the writing rules in [coding-principles.md](references/coding-principles.md): lead with the verdict, state decisions definitively, cut filler and hedging. Section headings stay in English; prose follows the project; identifiers are never translated.
+Do the work; do not narrate the machinery or announce the phase. Specs, decisions, reports, commit messages and chat summaries follow the writing rules in [coding-principles.md](references/coding-principles.md). Section headings stay in English; prose follows the project; identifiers are never translated.

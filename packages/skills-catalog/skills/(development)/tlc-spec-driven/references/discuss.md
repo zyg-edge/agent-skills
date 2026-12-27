@@ -1,27 +1,14 @@
 # Specify: Discuss Gray Areas
 
-**Goal:** Capture HOW the user envisions the feature when the spec has ambiguous areas. This is NOT a separate phase - it's triggered within Specify when the agent detects gray areas that need user input.
+**Goal:** Capture HOW the user envisions the feature where the spec could go several ways: layout, interaction patterns, error handling, tone. Without it the agent guesses. It runs inside Specify and has no stop of its own: the answers are approved with the spec.
 
-**Trigger:** Automatically when gray areas are detected during spec creation, or explicitly via "discuss feature", "how should this work?", "capture context"
-
-**When to trigger (auto-detect):** The spec contains user-facing behavior that could go multiple ways AND the user hasn't expressed a preference. If the spec is clear and unambiguous, skip this entirely.
-
-**When NOT to trigger:** Genuinely trivial features - a pure read endpoint, a config tweak, features with no [implicit-requirement dimensions](specify.md#implicit-requirement-dimensions) present (no persistence/state, external calls, auth, payments, concurrency, or state transitions). When any dimension is present, trigger discuss.
-
-## Why This Phase Exists
-
-Specifications capture WHAT to build. Design captures the architecture. But neither captures the user's vision for ambiguous areas - layout preferences, interaction patterns, error handling style, content tone. Without this, the agent guesses. With this, the agent builds what the user actually imagined.
-
-The output - `context.md` - feeds directly into Design and Tasks:
-
-- **Design reads it** to know what decisions are locked vs. flexible
-- **Tasks reads it** to include specific behaviors in task definitions
+**When:** SKILL.md, Auto-Sizing, says when it triggers; the user can also ask for it. Skip it when the spec is unambiguous and none of the dimensions it names is present: a pure read endpoint, a config tweak.
 
 ## Process
 
-### 1. Analyze the Feature
+### 1. Find the gray areas
 
-Read `.specs/features/[feature]/spec.md` and identify the domain:
+Read `.specs/features/[feature]/spec.md`, identify the domain, and pick 3-4 concrete decisions for THIS feature, not generic categories:
 
 | Domain                         | Gray areas to explore                                         |
 | ------------------------------ | ------------------------------------------------------------- |
@@ -30,34 +17,24 @@ Read `.specs/features/[feature]/spec.md` and identify the domain:
 | Something users **RUN** (CLI)  | Output format, flags, modes, error handling, verbosity        |
 | Something users **READ**       | Structure, tone, depth, flow, navigation                      |
 | Something being **ORGANIZED**  | Grouping criteria, naming, duplicates, exceptions             |
-| Something with **backend / state / contract** | Failure & partial-failure states, idempotency/retry/dedup, auth boundaries & rate limits, data lifecycle/expiry, concurrency/ordering - see [implicit-requirement dimensions](specify.md#implicit-requirement-dimensions) |
-
-Generate 3-4 **feature-specific** gray areas. Not generic categories, but concrete decisions for THIS feature.
+| Something with **backend / state / contract** | Failure & partial-failure states, idempotency/retry/dedup, auth boundaries & rate limits, data lifecycle/expiry, concurrency/ordering - see the dimensions in [specify.md](specify.md) step 1 |
 
 ### 2. Ask them
 
-Put every gray area that is the user's to the user before the spec is presented: concrete options,
-your recommendation first with one line of why, so the user can accept or override in a word.
-Resolve anything the code answers yourself. A low-stakes default that is not a product decision is
-stated as an assumption for the user to correct, never asked. "You decide" is an answer: record the
-default with `user delegated`.
+Put every gray area that is the user's to the user before the spec is presented: concrete options, your recommendation first with one line of why, so the user can accept or override in a word. Ask how they imagine it, never about architecture, performance or implementation: that is Design's job.
 
-When the user declines an area, write it to the spec's **Assumptions & Open Questions** with your
-default, the rationale and `user declined` - never silently dropped. When nobody is there to
-answer, end your turn with the questions; a product decision is not made by assuming it.
+- What the code answers, you resolve yourself.
+- A low-stakes default that is not a product decision is stated as an assumption for the user to correct, never asked.
+- "You decide" is an answer: record the default with `user delegated`.
+- An area the user declines goes to the spec's **Assumptions & Open Questions** with your default, the rationale and `user declined`.
 
-### 3. Scope Guardrail
+### 3. Hold the scope
 
-The feature boundary from spec.md is **fixed**. Discussion clarifies HOW to implement, never WHETHER to add new capabilities.
-
-**Allowed:** "How should posts be displayed?" (clarifying ambiguity)
-**Not allowed:** "Should we also add comments?" (new capability)
-
-When user suggests scope creep: "That sounds like a separate feature. I'll note it in Deferred Ideas. Back to [current area]."
+The feature boundary from spec.md is **fixed**. "How should posts be displayed?" is fine; "Should we also add comments?" is a new capability. When the user suggests one: "That sounds like a separate feature. I'll note it in Deferred Ideas. Back to [current area]."
 
 ### 4. Write context.md
 
-Write it in the turn the answers arrive, each reply quoted verbatim under spec.md `## Answers`; an answer left in the chat is lost to a compaction.
+Write it in the turn the answers arrive, with each reply quoted verbatim under spec.md `## Answers`. Write decisions, not vision: "Card-based layout with subtle shadows", not "Should feel modern". Design reads it to know what is locked and what is flexible; Tasks reads it for specific behaviors.
 
 ---
 
@@ -117,14 +94,3 @@ Write it in the turn the answers arrive, each reply quoted verbatim under spec.m
 
 [If none: "None - discussion stayed within feature scope"]
 ```
-
----
-
-## Tips
-
-- **Look it up, don't ask** - Resolve anything discoverable from the code yourself; ask only genuine product decisions
-- **Decisions, not vision** - "Card-based layout with subtle shadows" is a decision. "Should feel modern" is not.
-- **Scope is sacred** - Deferred Ideas captures scope creep without losing ideas
-- **User = visionary, Agent = builder** - Ask about how they imagine it, not about technical implementation
-- **Don't ask about:** Technical architecture, performance, implementation details - that's Design's job
-- **No stop of its own** - The answers are approved with the spec, never as a separate file
