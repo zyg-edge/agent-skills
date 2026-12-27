@@ -3,8 +3,8 @@
 draw_plan.py - draw the queues of a tasks.md for the user: a page to click through, and the same as text.
 
 The page is one self-contained HTML file with no network access, so it can be published where the agent
-has a tool for that, or opened from disk. It shows the queues side by side, which PRs can merge at each
-step, and the four answers behind the split. It works before any PR is written, from the queue headings
+has a tool for that, or opened from disk. It shows the queues side by side, which of them can merge at
+each step, and the four answers behind the split. It works before any PR is written, from the queue headings
 alone, because the user agrees to the split first.
 
 Usage:
@@ -45,7 +45,7 @@ def answers(lines):
 
 
 def waits_for(name, queues):
-    """The queues that have to be merged before the first PR of `name` can merge."""
+    """The queues that have to be merged before `name` can merge."""
     if name == "Finish":
         return [q for q in queues if q != name]
     if name.startswith("Base"):
@@ -53,22 +53,20 @@ def waits_for(name, queues):
     return [q for q in queues[name]["needs"] or [] if q in queues and q != name]
 
 
-def merge_steps(cards, queues):
-    """The sets of cards that can merge together, in turn. `cards` is {queue: [card id]}."""
-    merged, steps = set(), []
-    total = sum(len(ids) for ids in cards.values())
-    while len(merged) < total:
-        ready = []
-        for name, ids in cards.items():
-            if any(c not in merged for q in waits_for(name, queues) for c in cards[q]):
-                continue
-            left = [c for c in ids if c not in merged]
-            ready += left[:1]
+def merge_steps(queues):
+    """The sets of queues that can merge together, in turn. A queue merges as one stack, its PRs in order."""
+    merged, steps = [], []
+    while len(merged) < len(queues):
+        ready = [q for q in queues if q not in merged and all(w in merged for w in waits_for(q, queues))]
         if not ready:  # queues that wait for each other: validate_tasks.py names them
             break
         steps.append(ready)
-        merged.update(ready)
+        merged += ready
     return steps
+
+
+def joined(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def titles_of(lines):
@@ -125,12 +123,13 @@ function show(n){
   const merged=new Set(D.steps.slice(0,n).flat()),ready=D.steps[n]||[];
   buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===n));
   cards.forEach(c=>{
-    const id=c.dataset.card,done=merged.has(id),now=ready.includes(id);
+    const q=c.dataset.queue,done=merged.has(q),now=ready.includes(q);
     c.className=done?"done":now?"ready":"";
     c.querySelector(".state").textContent=done?"Merged":now?"Ready to merge":"Waits for "+c.dataset.waits;
   });
   document.getElementById("say").textContent=ready.length
-    ?list(ready.map(id=>D.names[id]))+(ready.length>1?" can merge at the same time, and each can have its own reviewer.":" can merge now.")
+    ?list(ready.map(q=>q+(D.prs[q].length?" ("+D.prs[q].join(", ")+")":"")))+(ready.length>1?" can merge at the same time.":" can merge now.")
+     +(ready.some(q=>D.prs[q].length>1)?" The PRs of a queue go in together, in order.":"")
     :"Every PR is in. The whole feature is checked once at the end.";
 }
 buttons.forEach((b,i)=>b.addEventListener("click",()=>show(i)));
@@ -143,8 +142,8 @@ def page(feature, lines, spec_lines):
     esc = html.escape
     # Before the PRs are written each queue is one card, named after the queue.
     cards = {q: [pid for pid, pr in plan.items() if pr["queue"] == q] or [q] for q in queues}
-    steps = merge_steps(cards, queues)
-    names = {c: c for ids in cards.values() for c in ids}
+    steps = merge_steps(queues)
+    prs = {q: [c for c in ids if c in plan] for q, ids in cards.items()}
     count = {k: sum(1 for q in queues if q.startswith(k)) for k in ("Base", "Queue")}
 
     phases = [("Base", "First: what the queues share"), ("Queue", "Then, at the same time"), ("Finish", "Last")]
@@ -160,25 +159,23 @@ def page(feature, lines, spec_lines):
             title = f"{q}: {queues[q]['title']}" if queues[q]["title"] else q
             board.append(f'<div class="queue"><h3>{esc(title)}</h3>'
                          + (f'<p class="small">After {esc(after)}</p>' if after else "") + "<ol>")
-            before = after
             for c in cards[q]:
                 pr = plan.get(c)
                 size = f", ~{pr['size']} lines" if pr and pr["size"] else ""
                 detail = f"{pr['service'] or 'service not named'}{size}" if pr else "PRs are listed once the split is agreed"
                 head = f"<strong>{esc(c)}</strong> {esc(titles.get(c, ''))}" if pr else f"<strong>{esc(q)}</strong>"
-                board.append(f'<li data-card="{esc(c)}" data-waits="{esc(before)}"><span>{head}</span>'
+                board.append(f'<li data-card="{esc(c)}" data-queue="{esc(q)}" data-waits="{esc(after)}"><span>{head}</span>'
                              f'<span class="small">{esc(detail)}</span><span class="state"></span></li>')
-                before = c
             board.append("</ol></div>")
         board.append("</div>")
 
-    buttons = "".join(f'<button type="button" data-step="{i}">{"Start" if i == 0 else f"After step {i}"}</button>'
+    buttons = "".join(f'<button type="button" data-step="{i}">{"Start" if i == 0 else esc(joined(steps[i - 1])) + " merged"}</button>'
                       for i in range(len(steps) + 1))
     given = answers(lines)
     why = "".join(f"<div><dt>{esc(q)}</dt><dd>{esc(a)}</dd></div>" for q, a in zip(QUESTIONS, given))
     ends = "".join(f"<li>{esc(title)}: after {esc(' and '.join(last))}</li>" for title, last in goal_ends(lines, spec_lines))
     # `<` cannot stand in a script block as it is: a title could close it.
-    data = json.dumps({"steps": steps, "names": names}).replace("<", "\\u003c")
+    data = json.dumps({"steps": steps, "prs": prs}).replace("<", "\\u003c")
     total = sum(pr["size"] or 0 for pr in plan.values())
     what = f"{len(plan)} PRs, about {total} lines, in " if plan else ""
     # No html, head or body tags: the browser adds them, and a host that wraps the page in its own keeps it valid.

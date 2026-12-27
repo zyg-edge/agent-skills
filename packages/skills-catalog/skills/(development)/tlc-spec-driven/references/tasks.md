@@ -20,6 +20,7 @@ Finish   PR7                 switches the feature on, only when something needs 
 - **Base queues wait for nothing**, so each goes to its own reviewer at the same time. A service gets one only when a queue needs something from it. The one exception is `Base 0`: a package of types that several services use merges before the other bases.
 - **A base is an interface first.** Its literal shape stands in design.md, so a queue can be built against it before the base is merged. The queue's PRs merge after the bases they need.
 - **A PR is one idea in one service**, up to the repo's size, with its tests in it. The main branch works after every PR, on its own: what must not be live yet stays switched off until the finish.
+- **A queue merges as one stack:** its PRs are reviewed one by one, and go in together, in order. A queue holds as many PRs as its sub-feature needs.
 - **Fewer queues is simpler.** A split that saves no time and gives no reviewer less to read is one queue, with no base.
 
 ---
@@ -148,17 +149,19 @@ Needs: Base 1
 - [ ] **PR3** [what it does] - [FEAT]-01..03
   Service: [service]; Lines: ~[180]
   Tasks: [task]; [task]
+- [ ] **PR4** [what it adds on top] - [FEAT]-04
+  Service: [service]; Lines: ~[90]
 
 ### Queue B: [sub-feature]
 Needs: Base 1
 
-- [ ] **PR4** [what it does] - [FEAT]-04
+- [ ] **PR5** [what it does] - [FEAT]-05
   Service: [service]; Lines: ~[120]
   Gate also runs: `[a regression file this PR changes]`
 
 ### Finish: [what it switches on - delete when nothing needs it]
 
-- [ ] **PR5** [Switch it on] - none: [the switch, once every queue is in]
+- [ ] **PR6** [Switch it on] - none: [the switch, once every queue is in]
   Service: [service]; Lines: ~[10]
 
 ## Checks

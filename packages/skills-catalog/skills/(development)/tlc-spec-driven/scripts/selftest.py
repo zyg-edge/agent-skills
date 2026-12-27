@@ -906,7 +906,7 @@ Needs: Base 1
 """
     for desc, tasks, want_code, want_text, want_page, no_page in [
         ("a plan is drawn as text and as a page", STACK, 0, "Queue A: PR4 <- PR5",
-         ['data-card="PR4"', '"steps": [["PR1", "PR3"], ["PR2", "PR6"], ["PR4"], ["PR5"], ["PR7"]]', "Read the products: after PR5"], "SHOP-0"),
+         ['data-card="PR4"', '"steps": [["Base 1", "Base 2"], ["Queue A", "Queue B"], ["Finish"]]', '"Queue A": ["PR4", "PR5"]', "Read the products: after PR5"], "SHOP-0"),
         ("a split with no PR yet is drawn", split, 0, "Queue A: the <products>  (after Base 1)",
          ['"steps": [["Base 1"], ["Queue A"]]', "the &lt;products&gt;", "products &amp; brand"], "<products>"),
         ("a title cannot close the script", STACK.replace("Fetch a page", "</script><b>x"), 0, "", ["&lt;/script&gt;"], "</script><b>"),
