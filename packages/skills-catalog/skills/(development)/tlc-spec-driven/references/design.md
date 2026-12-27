@@ -60,7 +60,7 @@ An approach the talk adds behavior to changes the spec: write the criterion, and
 | --- | --- |
 | System | the people who use it, and the systems outside it that it talks to |
 | Services | what runs or stores on its own: a service, an app, a job, a queue, a database |
-| Inside `<service>` | the modules of one service, one level per service that changes inside |
+| Inside `<service>` | the modules of one service: a level for each new service, with every module under Added, and for each service that changes inside; none for a removed service |
 
 - **A level where nothing is added, changed or removed is left out**: no row, no diagram, no "none" line. Code is not a level: signatures go under Components, shapes under Data Models.
 - **One row per level, one diagram per row.** The row names every part added, changed or removed, and the diagram draws those parts plus the neighbours they talk to directly, and nothing further away.
@@ -162,7 +162,7 @@ flowchart LR
 
 ## Components
 
-[Only the parts `## What Changes` lists as added or changed]
+[Only the parts `## What Changes` lists. A removed part gets one line: what is deleted, and what takes over its job or its data]
 
 ### [Component Name]
 

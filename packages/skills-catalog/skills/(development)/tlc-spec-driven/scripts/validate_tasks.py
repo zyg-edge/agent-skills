@@ -21,6 +21,7 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - with --execute: spec.md still holds a Confirmed n assumption after its approval
   ERROR  - design.md has no `**Approved**: <date> - user: "<their words>"`; with --execute, spec.md and tasks.md too
   ERROR  - spec.md says `**Size**: Large` or `Complex` and there is no design.md; with --execute, no tasks.md either
+  ERROR  - spec.md has a `**Size**:` line this script cannot read, which could hide a Large feature
   ERROR  - with --execute and no tasks.md: spec.md has no `**Build**:` line
   ERROR  - with --execute, when nothing else failed: a `Build:` command is red before the first slice
 
@@ -44,6 +45,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
+from validate_spec import check as check_spec, owed_files
 
 REQUIRED_SECTIONS = ["Slices"]
 CHECK_RE = re.compile(r"^\**\s*(C\d+)\s*\**\s*[-–—:]\s*(.+)$")
@@ -385,23 +387,6 @@ def check_findings(path, owed=True):
     return errors
 
 
-def check_owed_files(fdir, execute):
-    """A Large or Complex feature owes the user a design to approve, and tasks before Execute. Both stops
-    hang on the file, so a file never written would skip its stop in silence."""
-    spec = os.path.join(fdir, "spec.md")
-    if not os.path.isfile(spec):
-        return []
-    from validate_spec import size_of
-    with open(spec, encoding="utf-8", errors="replace") as f:
-        size = size_of(f.read().splitlines())
-    if size not in ("large", "complex"):
-        return []
-    return [f"spec.md says the size is {size.capitalize()} and there is no {name} - write it and stop for the user's "
-            f"approval; when the feature turned out smaller, ask the user before you change the size"
-            for name in (("design.md", "tasks.md") if execute else ("design.md",))
-            if not os.path.isfile(os.path.join(fdir, name))]
-
-
 def names_build(path):
     """True when the file has a `Build:` line outside code blocks."""
     if not os.path.isfile(path):
@@ -459,7 +444,7 @@ def main(argv=None):
     e, w = check_review(fdir)
     errors += e
     warnings += w
-    errors += check_owed_files(fdir, args.execute)
+    errors += owed_files(fdir, ("design.md", "tasks.md") if args.execute else ("design.md",))
     for name in unapproved(fdir):
         if args.execute or name == "design.md":
             before = "Execute starts" if args.execute else "Tasks starts"
@@ -469,7 +454,6 @@ def main(argv=None):
     if args.execute:
         spec = os.path.join(fdir, "spec.md")
         if os.path.isfile(spec):
-            from validate_spec import check as check_spec
             errors += [e for e in check_spec(spec)[0] if "never asked" in e]
         if not tasks_path and not names_build(spec):
             errors.append("spec.md has no `**Build**:` line - with no tasks.md it names the repo's build, type check, lint "

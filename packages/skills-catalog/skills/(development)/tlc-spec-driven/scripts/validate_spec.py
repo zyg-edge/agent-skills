@@ -197,6 +197,27 @@ def check_size(lines):
     return [f"the size reads '{text[:40]}' - write {SIZE_SHAPE}"]
 
 
+def owed_files(fdir, names):
+    """An error for each of `names` that a Large or Complex feature owes the user and has not written, or
+    for a size nobody can read. Each stop hangs on its file, so a file never written would skip its stop
+    in silence. A spec with no size line at all was written before 5.2 and owes nothing here."""
+    spec = os.path.join(fdir, "spec.md")
+    if not os.path.isfile(spec):
+        return []
+    with open(spec, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    if size_line(lines) is None:
+        return []
+    if check_size(lines):
+        return [f"spec.md: {e}" for e in check_size(lines)]
+    size = size_of(lines)
+    if size not in ("large", "complex"):
+        return []
+    return [f"spec.md says the size is {size.capitalize()} and there is no {name} - write it and stop for the user's "
+            f"approval; when the feature turned out smaller, ask the user before you change the size"
+            for name in names if not os.path.isfile(os.path.join(fdir, name))]
+
+
 def check(spec_path):
     with open(spec_path, "r", encoding="utf-8") as f:
         text = f.read()

@@ -562,6 +562,7 @@ def run_design_stop():
     """The user approves design.md before Tasks, and no path to the build goes around that stop."""
     ok = True
     no_design = "design.md has no `**Approved**"
+    no_file = "and there is no design.md"
     fixed = "fixed - design.md Components"
     if shipped("validate_tasks"):
         # (description, design approval or None for no design.md, resolution of R1, with tasks.md, argv, exit, message)
@@ -604,8 +605,8 @@ def run_design_stop():
                 print(f"  BROKEN  validate_tasks.py: {desc} - expected exit={want_code} and {want_frag!r}, "
                       f"got exit={code}: {out.strip()[:300]}")
 
-        # Both stops hang on a file, so a Large or Complex feature that never writes one would go around it.
-        no_file, large = "and there is no design.md", "**Size**: Large - three services\n"
+        # The file is owed as soon as the size says so: a Large or Complex feature that never writes one would go around it.
+        large = "**Size**: Large - three services\n"
         for desc, size, files, argv, want_code, want_frag in [
             ("a Large feature with no design.md fails", large, ("tasks.md",), [], 1, no_file),
             ("a Large feature with no design.md fails with --execute", large, ("tasks.md",), ["--execute"], 1, no_file),
@@ -616,6 +617,9 @@ def run_design_stop():
             ("a Large feature with a design and no tasks.md yet passes", large, ("design.md",), [], 0, "0 error"),
             ("a Large feature with both files passes", large, ("design.md", "tasks.md"), ["--execute"], 0, "0 error"),
             ("a Medium feature with no design.md passes", "**Size**: Medium - one rule\n", (), ["--execute"], 0, "0 error"),
+            ("a Large size with no reason is refused", "**Size**: Large\n", ("tasks.md",), [], 1, "the size reads 'Large'"),
+            ("a Large size in another shape is refused", "**Size**: Large (three services)\n", (), ["--execute"], 1,
+             "the size reads 'Large (three services)'"),
             ("a size inside a code block asks for no design.md", "```\n" + large + "```\n", (), ["--execute"], 0, "0 error"),
         ]:
             root = tempfile.mkdtemp(prefix="design-owed-")
@@ -730,6 +734,22 @@ def run_design_stop():
             shutil.rmtree(root, ignore_errors=True)
             if code == want_code and (no_design in out) == (want_code == 1) \
                     and ("the spec, the design and the tasks" in out) == (want_code == 1):
+                print(f"  ok      validate_verification.py: {desc}")
+            else:
+                ok = False
+                print(f"  BROKEN  validate_verification.py: {desc} - exit {code}: {out.strip()[:300]}")
+        for desc, size, want in [("a Large feature with no design.md is not done", "Large - three services", no_file),
+                                 ("a size in another shape is not done", "Large", "the size reads 'Large'"),
+                                 ("a Medium feature with no design.md is done", "Medium - one rule", "")]:
+            root = scaffold()
+            fdir = os.path.join(root, ".specs", "features", FEATURE)
+            for old, new, extra in (("checks.md", "tasks.md", ""), ("plan.md", "spec.md", f"**Size**: {size}\n")):
+                title, rest = read_artifact(os.path.join(fdir, old)).split("\n", 1)
+                os.remove(os.path.join(fdir, old))
+                write_artifact(os.path.join(fdir, new), f"{title}\n\n{APPROVAL}{extra}{rest}")
+            code, out = run("validate_verification", root)
+            shutil.rmtree(root, ignore_errors=True)
+            if code == (1 if want else 0) and want in out:
                 print(f"  ok      validate_verification.py: {desc}")
             else:
                 ok = False
