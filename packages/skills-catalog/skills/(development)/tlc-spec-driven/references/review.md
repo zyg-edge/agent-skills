@@ -37,7 +37,7 @@ Your only write is .specs/features/<feature>/review.md, in the shape below.
 
 2. Then look for, in this order:
    a. The plan contradicts the code, or cites a file, symbol or behaviour that is not there.
-      Open every one it cites, and check each Today diagram and column against the code.
+      Open every one it cites, and check each Today line and cell against the code.
       Blocker. The same for a service or module the plan has to touch
       and design.md `## What Changes` does not list. A part marked `built` belongs to this
       feature: finding it in the repository already is no finding, here or under e.

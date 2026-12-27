@@ -171,7 +171,7 @@ A compaction is a resume: the summary keeps the task and drops the rules.
 | `spec.md` with no `**Approved**:` line | Specify: open questions still the user's - present the spec with them and stop |
 | `design.md` reading `**Reviewed**: dispatched` | wait for review.md, then resolve every finding |
 | `design.md` still being written: a section of the design missing, or a `[placeholder]` left in it | Design: finish it first, then the review when one is owed, then the design stop |
-| `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, then present the design and stop |
+| `design.md` reviewed, or complete and bound by a capture, with no `**Approved**:` line | the design stop: ask any escalation still open, carry over what the user edited on the `**Page**:`, then present the design and stop |
 | no `design.md` and the size is Large or Complex, even with PRs already built | Design, for the whole feature: what is built already counts as a change ([design.md](design.md) step 2), then the design stop |
 | no `tasks.md`, and the scope owes one | Design, or Tasks when the design is approved |
 | `tasks.md` with no `**Split agreed**:` line (one with a slice checked off owes none) | show the split and stop |

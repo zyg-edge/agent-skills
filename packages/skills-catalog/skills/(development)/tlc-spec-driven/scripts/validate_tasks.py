@@ -18,6 +18,7 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - a queue that waits for anything but a base, a base that waits for anything, or one no queue needs
   ERROR  - a PR under no queue, or with no `Service:` or `Lines:`
   ERROR  - slices with none checked off yet and no `**Split agreed**:` line
+  ERROR  - a line of design.md `## What Changes` the script cannot read, or tables that contradict each other
   WARN   - with two queues or more, a `Run` or `PR gate` command that seems to name a test file
   WARN   - a PR over the `**PR size**:` limit, or one that changes more than one service
   ERROR  - a spec `## Must never` row with no mechanism row in design.md `## Must never`
@@ -54,6 +55,7 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ in the skill folder
 
+from design_map import LOOSE_SECTION_RE, notes, read_design
 from lean_config import BINDING_RE, NOT_BINDING_RE, RUN_PROOF_RE, _section, read_runs, requirement_ids, unapproved
 from pr_plan import check_plan, describe, id_key, owes_reason, problems, read_plan, read_queues
 from validate_spec import check as check_spec, owed_files
@@ -319,6 +321,21 @@ def check_review(fdir):
     return errors + check_findings(path), warnings
 
 
+def check_design(fdir):
+    """The tables of `## What Changes` have to say what the page shows. A design from before the tables only warns."""
+    path = os.path.join(fdir, "design.md")
+    if not os.path.isfile(path):
+        return [], []
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        text = f.read()
+    design, errors = read_design(text)
+    if design is None:
+        shows = any(LOOSE_SECTION_RE.match(ln.strip()) for ln in text.splitlines())
+        return [], ["design.md: `## What Changes` has no table of parts, so there is no page to draw (references/design.md step 2)"
+                    ] if shows else []
+    return errors, [] if errors else notes(design)
+
+
 def check_findings(path, owed=True):
     """Each finding of review.md with no resolution, or with one that settles nothing. Without a review
     `owed`, a file that is missing or holds no table is no error."""
@@ -427,6 +444,9 @@ def main(argv=None):
     # With Tasks skipped there is no PR to check, and the review and the approvals still hold.
     errors, warnings = check(tasks_path) if tasks_path else ([], [])
     e, w = check_review(fdir)
+    errors += e
+    warnings += w
+    e, w = check_design(fdir)
     errors += e
     warnings += w
     errors += owed_files(fdir, ("design.md", "tasks.md") if args.execute else ("design.md",))

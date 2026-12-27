@@ -1074,6 +1074,260 @@ COMMITS_STATE = """# STATE
 """
 
 
+DESIGN = """# Billing Design
+
+{approval}**Reviewed**: review.md
+
+## What Changes
+
+Cards are charged when they are entered.
+
+### System
+Today: Cards are charged at night.
+After: Cards are charged when they are entered.
+
+| Part | Kind | Today | After | Watch out |
+| --- | --- | --- | --- | --- |
+| Customer | person | Enters a card | same | |
+| Card provider | outside | - | Charges cards | It can be down |
+| Billing | system | Charges at night | Charges at once | |
+
+| From | To | Today | After | With |
+| --- | --- | --- | --- | --- |
+| Customer | Billing | enters a card in | same | HTTPS |
+| Billing | Card provider | - | charges through | HTTPS |
+
+### Services
+**Today**: A job charges at night.
+**After**: The API charges.
+
+| Part | Kind | Today | After | Watch out |
+| :--- | --- | --- | --- | --- |
+| Web app | web, React | Saves the plan | Takes the card \\| plan | - |
+| `API` | service, Go | Waits for the job | Charges at once | |
+| Night job | service | Charges </script><b> at 02:00 | gone: the API charges | |
+| Store | database, PostgreSQL | Written at night | same, but written on each charge | |
+
+| From | To | Today | After | With |
+| --- | --- | --- | --- | --- |
+| Customer | Web app | picks a plan in | enters a card in | HTTPS |
+| Web app | API | sends the plan to | sends the card to | HTTPS |
+| Night job | API | starts charges in | gone | - |
+| API | card provider | - | charges through | HTTPS |
+| API | Store | saves charges in | same | SQL |
+
+### Inside: API
+Today: -
+After: One module charges and one saves.
+
+| Part | Kind | Today | After | Watch out |
+| --- | --- | --- | --- | --- |
+| Charger | module | - | Charges the card | |
+| Saver | module | - | Saves the charge | |
+
+| From | To | Today | After | With |
+| --- | --- | --- | --- | --- |
+| Web app | Charger | - | sends the card to | HTTPS |
+| Charger | Saver | - | hands the charge to | |
+| Saver | Store | - | saves the charge in | SQL |
+
+## Order of calls
+
+```mermaid
+sequenceDiagram
+```
+"""
+
+
+def run_design_map():
+    """design.md draws the page, a line that cannot be read stops it, and the user's edits come back to design.md first."""
+    if not shipped("draw_design"):
+        return True
+    ok = True
+    from design_map import missing, read_design, rows_of
+
+    def tell(desc, passed, detail=""):
+        nonlocal ok
+        ok = ok and passed
+        print(f"  {'ok     ' if passed else 'BROKEN '} draw_design.py: {desc}" + ("" if passed else f" - {detail.strip()[:400]}"))
+
+    root = tempfile.mkdtemp(prefix="design-map-")
+    fdir = os.path.join(root, ".specs", "features", FEATURE)
+    os.makedirs(fdir)
+    where, drawn, saved = (os.path.join(fdir, "design.md"), os.path.join(fdir, "design-map.html"), os.path.join(root, "saved.html"))
+    marker = '<script type="application/json" id="data">'
+
+    def draw(text, *args):
+        write_artifact(where, text)
+        if os.path.exists(drawn):
+            os.remove(drawn)
+        code, out = run_script("draw_design.py", FEATURE, "--root", root, *args, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+        return code, out, read_artifact(drawn) if os.path.exists(drawn) else None
+
+    def data_of(text):
+        return json.loads(text.split(marker, 1)[1].split("</script>", 1)[0])
+
+    for desc, old, new, want in [
+        ("an unknown kind is refused", "service, Go", "daemon, Go", "has the kind `daemon`"),
+        ("a part with no text for today is refused", "| Waits for the job |", "| |", "has an empty Today or After"),
+        ("a new part that stays the same is refused", "| - | Charges cards |", "| - | same |", "was not there today"),
+        ("an arrow to an unknown part is refused", "| API | Store |", "| API | Stores |", "names `Stores`, which no table of parts describes"),
+        ("a new part that something reached today is refused", "| Billing | Card provider | - |", "| Billing | Card provider | asks |", "`Card provider` is new"),
+        ("a gone part with an arrow left is refused", "starts charges in | gone |", "starts charges in | same |", "`Night job` is gone after"),
+        ("a part described twice is refused", "| Saver | module |", "| Store | module |", "is described already"),
+        ("a module outside a service is refused", "| Web app | web, React |", "| Web app | module |", "belongs under `### Inside"),
+        ("a service at the system level is refused", "| Card provider | outside |", "| Card provider | service |", "belongs under `### Services`"),
+        ("the whole system inside its services is refused", "| API | card provider |", "| Billing | card provider |", "names the whole system"),
+        ("a level of a service nobody described is refused", "### Inside: API", "### Inside: Mailer", "opens a part that `### Services` does not describe"),
+        ("a level with no After is refused", "After: One module charges and one saves.\n", "", "has no `After:` line"),
+        ("a note among the tables is refused", "### Services\n", "### Services\nThe job goes away.\n", "is not read"),
+        ("another heading is refused", "### Services", "### Containers", "is not a level"),
+        ("a bar that splits a cell is refused", "card \\| plan", "card | the | plan", "cells and the table has 5"),
+        ("a placeholder is refused", "gone: the API charges", "gone: [what takes over]", "[placeholder]"),
+        ("an affected arrow is refused", "enters a card in | same |", "enters a card in | same, but later |", "an arrow is new, changed, gone or the same"),
+        ("other columns are refused", "| Part | Kind | Today | After | Watch out |\n| :---", "| Part | Kind | Was | After | Watch out |\n| :---", "is not the header"),
+    ]:
+        code, out, page = draw(DESIGN.replace(old, new, 1))
+        tell(desc, old in DESIGN and code == 1 and want in out and page is None, f"exit {code}: {out}")
+    same = DESIGN[:DESIGN.index("### Inside: API")] + "### Inside: API\nToday: x\nAfter: x\n\n| Part | Kind | Today | After | Watch out |\n| --- | --- | --- | --- | --- |\n| Saver | module | Saves | same | |\n"
+    code, out, page = draw(same)
+    tell("a level where nothing changes is refused", code == 1 and "leave the level out" in out, out)
+    code, out, page = draw("# Billing Design\n\n## What Changes\n\n| Level | Added |\n| --- | --- |\n| Services | x |\n")
+    tell("a design from before the tables has nothing to draw", code == 1 and "nothing to draw" in out, out)
+
+    code, out, page = draw(DESIGN.replace("\n", "\r\n"))
+    data = data_of(page) if page else None
+    tell("a design is drawn as text and as a page", code == 0 and "    ! Store (database, PostgreSQL): Written at night | same, but written on each charge" in out
+         and "    3. - Night job starts charges in API (gone)" in out and "NOTE" not in out and "<title>Billing design</title>" in page
+         and "</script><b>" not in page, f"exit {code}: {out}")
+    if not data:
+        shutil.rmtree(root, ignore_errors=True)
+        return False
+    parts, levels = data["design"]["parts"], data["design"]["levels"]
+    ids = {p["name"]: i for i, p in parts.items()}
+    tell("a part and a system open the level inside them", parts[ids["API"]]["inside"] == "in-api" and parts[ids["Billing"]]["inside"] == "services", str(ids))
+    apart = all(abs(a[0] - b[0]) > 230 or abs(a[1] - b[1]) > 170 for lv in levels.values() for i, a in enumerate(lv["pos"].values())
+                for b in list(lv["pos"].values())[i + 1:])
+    routed = all(len(a["route"]) == 6 for lv in levels.values() for a in lv["arrows"])
+    tell("no box covers another and every arrow has a way", apart and routed, str(levels))
+    again = draw(DESIGN.replace("\n\n", "\n\n\n"))[2]  # an empty line changes nothing on the page
+    tell("the same design gives the same page", again == page, "the pages differ")
+    read = read_design(DESIGN)[0]
+    written = [(v["title"], list(v["texts"].values()), [x for w, x in v["rows"].values() if len(w) == 1],
+                [x for w, x in v["rows"].values() if len(w) == 2]) for v in rows_of(read).values()]
+    text = "\n\n".join("\n".join([title, *texts, "", "| Part | Kind | Today | After | Watch out |", *own, "",
+                                 "| From | To | Today | After | With |", *arrows]) for title, texts, own, arrows in written)
+    back, wrong = read_design("## What Changes\n\n" + text)
+
+    def said(design):
+        return [(v["title"], v["texts"], list(v["rows"].values())) for v in rows_of(design).values()]
+    tell("what the script writes it reads back the same", not wrong and said(back) == said(read), str(wrong))
+
+    # A slip in one cell or heading is refused, never read as something else.
+    for old, new in [("gone: the API charges", x) for x in ("gone - the API", "gone (API)", "gone; API", "deleted", "removed in May", "No longer exists", "None", "goes away")] + [
+            ("same, but written on each charge", x) for x in ("unchanged", "no change", "same (more often)", "same as today", "as today", "same, but", "-- same")] + [
+            ("| outside | - | Charges cards", f"| outside | {x} | Charges cards") for x in ("n/a", "none", "new", "--", "(new)", "")] + [
+            ("| outside | - |", "| outside |"), ("### Services", "## Services"), ("### Services", "# Services"), ("### Services", "#### Services"),
+            ("### Inside: API", "## Inside: API"), ("## What Changes", "### What Changes"), ("## What Changes", "# What Changes"),
+            ("## What Changes", "## Changes"), ("After: One module", "After: x\nAfter: One module")]:
+        _, wrong = read_design(DESIGN.replace(old, new, 1))
+        tell(f"a slip is refused: {new!r} for {old!r}", old in DESIGN and bool(wrong), "nothing was refused")
+    honest = [("| Charges at once | |", f"| {x} | |") for x in (
+        "No longer waits for the job", "No longer polls; reads events", "Deleted orders stay visible", "Removed items are kept 30 days",
+        "Unchanged pages are skipped", "Same-day charges", "None of the requests wait", "Dropped messages are retried")] + [
+        ("| Waits for the job |", f"| {x} |") for x in ("New orders wait for the job", "Nothing is charged by day", "None of the cards are saved")]
+    for old, new in honest:
+        _, wrong = read_design(DESIGN.replace(old, new))
+        tell(f"an honest text is read: {new}", old in DESIGN and not wrong, str(wrong))
+    guide = read_artifact(os.path.join(os.path.dirname(HERE), "references", "design.md"))
+    filled = guide.split("````markdown", 1)[1].split("````", 1)[0]
+    start = filled.index("### Inside: [")
+    filled = filled[:start] + filled[filled.index("---", start):]
+    read_back, wrong = read_design(re.sub(r"\[([^\]\n]+)\](?!\()", r"\1", filled))
+    tell("the template passes once it is filled in", not wrong and read_back is not None and len(read_back["levels"]) == 2, str(wrong))
+
+    # An edit on the page is never lost, also when design.md moved on since the page was drawn.
+    def page_edit(change):
+        after = json.loads(json.dumps(read))
+        change(after, {p["name"]: i for i, p in after["parts"].items()}, after["levels"]["services"])
+        return after
+
+    def drop_arrow(d, i, s):
+        s["arrows"] = [a for a in s["arrows"] if (a["from"], a["to"]) != (i["API"], i["Store"])]
+
+    def drop_module(d, i, s):
+        inside = d["levels"]["in-api"]
+        inside["home"].remove(i["Saver"])
+        inside["arrows"] = [a for a in inside["arrows"] if i["Saver"] not in (a["from"], a["to"])]
+        del d["parts"][i["Saver"]]
+
+    def twice(d, i, s):
+        s["arrows"].append(dict(next(a for a in s["arrows"] if a["to"] == i["Store"]), id="arrow-2"))
+
+    def star(d, i, s):
+        d["parts"][i["Store"]]["name"] = "Store*"
+
+    gone_row = "| API | Store | saves charges in | same | SQL |\n"
+    for desc, change, text, listed in [
+        ("a deleted arrow is listed while design.md has it", drop_arrow, DESIGN, True),
+        ("a deleted arrow is listed when design.md says it in other words", drop_arrow, DESIGN.replace("saves charges in", "saves each charge in"), True),
+        ("a deleted arrow is listed when its part has a new name", drop_arrow, DESIGN.replace("| Store |", "| Ledger |"), True),
+        ("a deleted arrow is done once design.md has none", drop_arrow, DESIGN.replace(gone_row, ""), False),
+        ("a deleted module is listed when its service has a new name", drop_module,
+         DESIGN.replace("API |", "Gateway |").replace("`API`", "Gateway").replace("Inside: API", "Inside: Gateway"), True),
+        ("a deleted module is done once design.md has none", drop_module,
+         "\n".join(x for x in DESIGN.splitlines() if "Saver" not in x), False),
+        ("a second arrow with the same text is listed", twice, DESIGN, True),
+        ("a second arrow with the same text is done once it is there", twice, DESIGN.replace(gone_row, gone_row * 2), False),
+        ("a star in a name is no edit", star, DESIGN, False)]:
+        now, wrong = read_design(text)
+        left = [] if wrong else missing(read, page_edit(change), now)
+        tell(desc, not wrong and any(left) == listed, str(wrong or left))
+
+    # The user edits the page: a text, a new box with an arrow, a name, and a box moved.
+    parts[ids["Web app"]]["watch"] = "Old | cards"
+    parts[ids["Store"]]["name"] = "Ledger"
+    parts["box-1"] = {"name": "Mail", "kind": "queue", "tech": "", "state": "add", "today": "", "after": "Holds mails", "watch": ""}
+    services = levels["services"]
+    services["home"].append("box-1")
+    services["parts"].append("box-1")
+    services["arrows"].append({"id": "arrow-1", "from": ids["API"], "to": "box-1", "state": "add", "today": "", "after": "puts a mail in", "tech": "", "route": None})
+    services["pos"]["box-1"] = [5, 2000]
+    write_artifact(saved, "<html><body>" + marker + json.dumps(data).replace("<", "\\u003c") + "</script></body></html>")
+    code, out, page = draw(DESIGN, "--page", saved)
+    tell("edits on the page come before the drawing", code == 1 and page is None and "+ | Mail | queue | - | Holds mails |  |" in out
+         and "Old \\| cards" in out and "- | API | Store | saves charges in | same | SQL |" in out, f"exit {code}: {out}")
+    copied = (DESIGN.replace("card \\| plan | - |", "card \\| plan | Old \\| cards |").replace("Store |", "Ledger |")
+              .replace("each charge | |\n", "each charge | |\n| Mail | queue | - | Holds mails | |\n")
+              .replace("same | SQL |\n", "same | SQL |\n| API | Mail | - | puts a mail in | |\n", 1))
+    half = copied.replace("Holds mails", "Holds letters")
+    code, out, page = draw(half, "--page", saved)
+    tell("an edit copied wrong is still listed", code == 1 and "Holds mails" in out and "Old" not in out and page is None, f"exit {code}: {out}")
+    code, out, page = draw(copied, "--page", saved)
+    now = data_of(page) if page else {"design": {"parts": {}, "levels": {"services": {"pos": {}}}}, "base": None}
+    mail = [i for i, p in now["design"]["parts"].items() if p["name"] == "Mail"]
+    tell("with the edits copied it draws, and a moved box stays", code == 0 and bool(mail) and now["design"] == now["base"]
+         and now["design"]["levels"]["services"]["pos"][mail[0]] == [5, 2000], f"exit {code}: {out}")
+    write_artifact(saved, "<html></html>")
+    code, out, page = draw(DESIGN, "--page", saved)
+    tell("another page is refused", code == 2 and "not a page this script drew" in out and page is None, f"exit {code}: {out}")
+
+    # The gate before Tasks reads the same tables.
+    write_artifact(os.path.join(fdir, "spec.md"), "# Billing\n\n" + APPROVAL + "**Size**: Large - x\n**Build**: none - docs\n")
+    write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", "fixed - design.md Components"))
+    for desc, text, want_code, want in [
+        ("tables that can be read pass", DESIGN, 0, "0 error(s), 0 warning(s)"),
+        ("a line that cannot be read fails", DESIGN.replace("service, Go", "daemon"), 1, "has the kind `daemon`"),
+        ("a design from before the tables warns", DESIGN[:DESIGN.index("### System")], 0, "has no table of parts"),
+        ("a long text warns", DESIGN.replace("| Charges at once |", "| Charges " + "at once " * 20 + "|"), 0, "says more than its box shows"),
+    ]:
+        write_artifact(where, text.replace("{approval}", APPROVAL))
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root)
+        tell(f"validate_tasks.py: {desc}", code == want_code and want in out, f"exit {code}: {out}")
+    shutil.rmtree(root, ignore_errors=True)
+    return ok
+
+
 def state_of(pattern=TICKET, accepts="ABC-12: Add a login page"):
     return COMMITS_STATE.replace("{pattern}", pattern).replace("{accepts}", accepts)
 
@@ -1548,6 +1802,7 @@ def run_tooling():
 
     ok = run_design_stop() and ok
     ok = run_queues() and ok
+    ok = run_design_map() and ok
     ok = run_commit_format() and ok
     ok = run_cleanups() and ok
 

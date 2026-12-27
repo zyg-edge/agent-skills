@@ -4,7 +4,7 @@ description: Feature planning and implementation with 4 adaptive phases (Specify
 license: CC-BY-4.0
 metadata:
   author: Felipe Rodrigues - github.com/felipfr
-  version: 5.4.2
+  version: 5.5.0
 ---
 
 # Tech Lead's Club - Spec-Driven Development
@@ -42,7 +42,8 @@ Plan and implement features with precision. Parallel queues of small PRs. Right 
 | When | Command |
 | --- | --- |
 | Before presenting the spec | `validate_spec.py <feature>` - the size and its reason, EARS criteria each starting with its requirement ID, `## Must never` rows each proven by a criterion, `## External behavior` rows each verified (an `assumed` one blocks), filled assumptions, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried, and with captures: binding or quoted, cited, shown, departures approved |
-| Before presenting the tasks | `validate_tasks.py <feature>` - a design.md when the size is Large or Complex, the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, the split agreed in the user's words, no more than three PRs unless the size is Large or Complex, no queue waiting for another, each PR with its service, its size and the IDs it closes or why none, every requirement closed by one PR, `PR gate`, `Run` and `**Build**:` lines, a proof on each optional check |
+| Before presenting the tasks | `validate_tasks.py <feature>` - a design.md when the size is Large or Complex, the plan read cold unless a capture binds (design.md `**Reviewed**:`, no review.md finding open), the design approved in the user's words, each spec `Must never` row has a mechanism in design.md, its `## What Changes` tables can be read, the split agreed in the user's words, no more than three PRs unless the size is Large or Complex, no queue waiting for another, each PR with its service, its size and the IDs it closes or why none, every requirement closed by one PR, `PR gate`, `Run` and `**Build**:` lines, a proof on each optional check |
+| When you show the design | `draw_design.py <feature>` - what changes, as a C4 map to publish and as text; `--page <saved page>` lists the edits the user made on it, to copy into design.md first |
 | When you show the split or the tasks | `draw_plan.py <feature>` - the queues as a page to publish, and as text |
 | Before the first PR | `validate_tasks.py <feature> --execute` - the same checks, the spec, design and tasks each approved in the user's words, and the `**Build**:` line run once: red before any change stops. Run it with no `tasks.md` too: `spec.md` then owes the `**Build**:` line. Small has no `spec.md` and skips it |
 | Before each commit | `check_commit.py --message "<msg>"` - the message, and no test deleted, skipped, suppressed or with assertions lost against `HEAD`; it also prints what follows the last PR |
@@ -100,6 +101,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
         ├── captures/        # binding design files, and <capture>.running.png pictures
         ├── context.md       # User decisions for gray areas (only when discuss is triggered)
         ├── design.md        # Today and after for each level that changes, what it means for the existing parts, components, and the mechanism behind each Must never row (only for Large/Complex)
+        ├── design-map.html # drawn by draw_design.py from design.md; the published page can be edited, this file never
         ├── review.md        # the cold reviewer's findings, each resolved
         ├── tasks.md         # Gate, Run and Build lines; the split, the queues and their PRs; ## Handoff
         ├── pr-plan.html    # drawn by draw_plan.py from tasks.md, never edited or committed
