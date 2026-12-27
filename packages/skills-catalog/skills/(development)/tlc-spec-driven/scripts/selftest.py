@@ -891,6 +891,37 @@ def run_queues():
         shutil.rmtree(root, ignore_errors=True)
         tell("validate_tasks.py", desc, code == want_code and want_frag in out and (not old or old in STACK), f"exit {code}: {out}")
 
+    # The drawing works from the queue headings alone, since the user agrees to the split before any PR is written.
+    split = STACK[:STACK.index("## PRs")] + """## Split
+
+1. **Sub-features**: products & brand
+2. **In common**: storage
+
+## PRs
+
+### Base 1: storage
+
+### Queue A: the <products>
+Needs: Base 1
+"""
+    for desc, tasks, want_code, want_text, want_page, no_page in [
+        ("a plan is drawn as text and as a page", STACK, 0, "Queue A: PR4 <- PR5",
+         ['data-card="PR4"', '"steps": [["PR1", "PR3"], ["PR2", "PR6"], ["PR4"], ["PR5"], ["PR7"]]', "Read the products: after PR5"], "SHOP-0"),
+        ("a split with no PR yet is drawn", split, 0, "Queue A: the <products>  (after Base 1)",
+         ['"steps": [["Base 1"], ["Queue A"]]', "the &lt;products&gt;", "products &amp; brand"], "<products>"),
+        ("a title cannot close the script", STACK.replace("Fetch a page", "</script><b>x"), 0, "", ["&lt;/script&gt;"], "</script><b>"),
+        ("queues that wait for each other still end", split.replace("Needs: Base 1", "Needs: Queue B")
+         + "\n### Queue B: b\nNeeds: Queue A\n", 0, "Queue B: b", ['"steps": [["Base 1"]]'], "\0"),
+        ("old slices have no queue to draw", TASKS, 1, "nothing to draw", None, None),
+    ]:
+        root, fdir = feature(tasks)
+        code, out = run_script("draw_plan.py", FEATURE, "--root", root, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+        path = os.path.join(fdir, "pr-plan.html")
+        text = read_artifact(path) if os.path.exists(path) else None
+        shutil.rmtree(root, ignore_errors=True)
+        drawn = text is None if want_page is None else bool(text) and all(w in text for w in want_page) and no_page not in text
+        tell("draw_plan.py", desc, code == want_code and want_text in out and drawn, f"exit {code}, page={text is not None}: {out}")
+
     products = "ok SHOP-01 stores products\nok SHOP-02 stores nothing\n"
     for desc, tasks, results, want_code, want_frag in [
         ("--closed passes when each finished goal is proven", STACK, products, 0, "2 requirement(s) of the PRs checked off - 2 pass, 0 fail"),

@@ -84,7 +84,13 @@ Answer four questions, a line or two each:
 
 **Judge the size again** (SKILL.md, Auto-Sizing): the split shows how many PRs there are. More than three makes a Medium feature Large: tell the user, and write the design and get it approved before you go on.
 
-Show the user the four answers and the drawing of the queues, then **stop, before you write any task**: a wrong split is cheap to fix here. When a base needs an interface design.md does not have, show its shape in the same message and add it there. Write the answers under `## Split`, and the reply as `**Split agreed**: <YYYY-MM-DD> - user: "<their words>"`. When the split changes later, show it and ask again.
+Write the answers under `## Split` and the queues as headings under `## PRs`, with their `Needs:` and no PR yet. **Draw it** (below), show the user the four answers and the drawing, then **stop, before you write any task**: a wrong split is cheap to fix here. When a base needs an interface design.md does not have, show its shape in the same message and add it there. Write the reply as `**Split agreed**: <YYYY-MM-DD> - user: "<their words>"`. When the split changes later, show it and ask again.
+
+**Draw it every time you show the plan**, here and at step 7: `python3 <skill-dir>/scripts/draw_plan.py <feature>` writes `pr-plan.html`, a page the user clicks through to see what can merge when, and prints the same as text.
+
+- With a tool that publishes a page the user can open, such as an artifact, publish that file as it is, private to the user, and give the link. After a change, draw again and update the same page, so the link stays.
+- Without one, or when it fails, show the text drawing. Never hold the stop back for the page.
+- The page is generated: never edit it by hand, and leave it out of the commits.
 
 ### 5. Write the PRs
 
@@ -104,7 +110,7 @@ Run `python3 <skill-dir>/scripts/validate_tasks.py <tasks-path-or-feature>`. It 
 
 ### 7. Present and stop
 
-Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of work. Then present them for approval and stop: the drawing the script printed, with what each PR does, and the size if it changed. This is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
+Judge the size again (SKILL.md, Auto-Sizing): the PRs show the real amount of work. Then present them for approval and stop: the drawing (step 4), what each PR does, and the size if it changed. This is the third stop for a human, after the spec and the design. When the user approves, write `**Approved**: <YYYY-MM-DD> - user: "<their words>"`; an approval the user did not give is never written.
 
 ---
 

@@ -220,29 +220,38 @@ def goals(spec_lines):
     return [(title, ids) for title, ids in out if ids]
 
 
+def goal_ends(lines, spec_lines):
+    """[(story title, [the last PR of each queue it waits for])] for each story whose requirements are all planned."""
+    plan, out = read_plan(lines), []
+    closer = {id_key(rid): pid for pid, pr in plan.items() for rid in pr["closes"]}
+    for title, ids in goals(spec_lines):
+        if all(id_key(r) in closer for r in ids):
+            last = {}
+            for pid in plan:
+                if pid in {closer[id_key(r)] for r in ids}:
+                    last[plan[pid]["queue"]] = pid
+            out.append((title, list(last.values())))
+    return out
+
+
 def describe(lines, spec_lines):
-    """The queues as a drawing, for the message that presents the tasks. Empty for old slices."""
+    """The queues as a drawing in text. Empty for old slices; a queue with no PR yet shows its title."""
     plan, queues = _read(lines)
-    if not plan or any(pr["old"] for pr in plan.values()):
+    if not queues or any(pr["old"] for pr in plan.values()):
         return []
     out = []
     for name, q in queues.items():
         prs = [(pid, pr) for pid, pr in plan.items() if pr["queue"] == name]
-        services = list(dict.fromkeys(pr["service"] for _, pr in prs))
-        waits = f", after {' and '.join(q['needs'])}" if q["needs"] else ""
+        inside = [", ".join(dict.fromkeys(pr["service"] or "no service" for _, pr in prs))] if prs else []
         if _kind(name) == "Finish":
-            waits = ", after every queue"
+            inside.append("after every queue")
         elif _kind(name) == "Base" and name != "Base 0" and "Base 0" in queues:
-            waits = ", after Base 0"
-        out.append(f"{name}: {' <- '.join(pid for pid, _ in prs)}  ({', '.join(services)}{waits})")
+            inside.append("after Base 0")
+        elif q["needs"]:
+            inside.append(f"after {' and '.join(q['needs'])}")
+        what = " <- ".join(pid for pid, _ in prs) or q["title"] or "no PR yet"
+        out.append(f"{name}: {what}" + (f"  ({', '.join(inside)})" if inside else ""))
     together = [sum(1 for q in queues if _kind(q) == kind and q != "Base 0") for kind in ("Base", "Queue")]
     out.append(f"At the same time: {together[0]} base queue(s), {together[1]} queue(s)")
-    closer = {id_key(rid): pid for pid, pr in plan.items() for rid in pr["closes"]}
-    for title, ids in goals(spec_lines):
-        if all(id_key(r) in closer for r in ids):
-            last = {}  # queue -> the last PR of it that this goal waits for
-            for pid in plan:
-                if pid in {closer[id_key(r)] for r in ids}:
-                    last[plan[pid]["queue"]] = pid
-            out.append(f"Checkpoint after {' and '.join(last.values())}: {title}")
+    out += [f"Checkpoint after {' and '.join(last)}: {title}" for title, last in goal_ends(lines, spec_lines)]
     return out
