@@ -1892,6 +1892,13 @@ SPEC = """# Billing Specification
 {approval}
 **Size**: Medium - one rule and its test
 
+## For you
+
+- **What changes**: a failed charge suspends the subscription.
+- **You decide**: nothing.
+- **Picked for you**: a replayed delivery suspends once.
+- **Must never happen**: an account stays active after a failed charge.
+
 ## Problem Statement
 
 A failed charge leaves the account active.
@@ -2038,7 +2045,7 @@ def run_spec_tooling():
         ("an n row while Open questions reads none",
          dict(approval="", confirmed="n", open="none", answers=quoted), 1, "name it there and ask it"),
         ("an n row named on Open questions before the approval passes",
-         dict(approval="", confirmed="n", open="replayed delivery - suspend once?", answers=quoted), 0, "0 error"),
+         dict(approval="", confirmed="n", open="replayed delivery - suspend once?", answers=quoted), 0, "0 error", "fy-asks"),
         ("an n row after the approval",
          dict(approval=approved, confirmed="n", open="replayed delivery - suspend once?", answers=quoted), 1, "never asked"),
         ("no question asked, yet a row is Confirmed y",
@@ -2078,6 +2085,51 @@ def run_spec_tooling():
         "size-long-dash": ("SIZE-02 a size with a long dash passes", "**Size**: Large \u2014 three parts", 0, "0 error"),
         "size-any-case": ("SIZE-02 a size in any case passes", "**size**: large - three parts", 0, "0 error"),
     }
+    head, rest = SPEC.split("## For you\n", 1)
+    block, rest = rest.split("## Problem Statement\n", 1)
+    block, problem = "## For you\n" + block, "## Problem Statement\n"
+    decide = "- **You decide**: nothing.\n"
+    filler = lambda n: "word " * n + "\n\n"
+    long_reply = '- Q1 replayed delivery: "' + "word " * 1700 + '" - criteria BILL-01'
+    blocks = {  # key: (what it shows, old text, new text, exit code, message, fields)
+        "fy-none": ("a spec with no For you block fails", block, "", 1, "no `## For you` section", plain),
+        "fy-old": ("a spec approved before the block existed still passes", block, "", 0, "0 error(s), 0 warning", dict(plain, approval=approved)),
+        "fy-late": ("a For you block that is not first fails", block + problem, problem + "\nLate.\n\n" + block, 1, "not the first section", plain),
+        "fy-line": ("a For you block with a line missing fails", decide, "", 1, "no `**You decide**:` line", plain),
+        "fy-empty": ("a For you line left empty fails", decide, "- **You decide**:\n", 1, "no `**You decide**:` line", plain),
+        "fy-last-empty": ("an empty last line is not filled by the --- below it", "- **Must never happen**: an account stays active after a failed charge.\n",
+                          "- **Must never happen**:\n\n---\n", 1, "no `**Must never happen**:` line", plain),
+        "fy-hole": ("a For you line left as the template fails", decide, "- **You decide**: [each question]\n", 1, "no `**You decide**:` line", plain),
+        "fy-list": ("a For you line with its items under it passes", decide,
+                    "- **You decide**:\n  1. Suspend at once, or after a retry? I recommend at once.\n", 0, "0 error(s), 0 warning", plain),
+        "fy-long": ("a long For you block warns", decide, "- **You decide**: " + filler(210), 0, "`## For you` is 2", plain),
+        "len-over": ("a Medium spec over its length warns", "A failed charge leaves the account active.\n", filler(1500), 0, "over 1500 for Medium", plain),
+        "len-large": ("the same length is fine for Large", SIZE + "\n\n" + block + problem,
+                      "**Size**: Large - five PRs\n\n" + block + problem + filler(1500), 0, "0 error(s), 0 warning", plain),
+        "len-reply": ("the user's own words do not count", "", "", 0, "0 error(s), 0 warning", dict(plain, answers=long_reply)),
+    }
+    never = "- **Must never happen**: an account stays active after a failed charge.\n"
+    asks = dict(plain, confirmed="n", open="replayed delivery - suspend once?")
+    blocks.update({
+        "fy-hides-n": ("nothing to decide while a question is open fails", "", "", 1, "says nothing under You decide", asks),
+        "fy-hides-blocks": ("nothing to decide while a `blocks` question is open fails", "", "", 1, "says nothing under You decide",
+                            dict(plain, open="keep old rows? blocks")),
+        "fy-asks": ("an open question named in the For you block passes", decide, "- **You decide**: suspend once? I recommend yes.\n", 0, "0 error(s)", asks),
+        "fy-hides-harm": ("no harm in the block while Must never has a row fails", never, "- **Must never happen**: none\n", 1,
+                          "says nothing under Must never happen", plain),
+        "fy-nothing-lost": ("a harm that starts with the word nothing passes", never,
+                            "- **Must never happen**: nothing is deleted without a question.\n", 0, "0 error(s), 0 warning", plain),
+        "fy-no-quote": ("an approval with no quoted words owes the block", block, "", 1, "no `## For you` section",
+                        dict(plain, approval="**Approved**: 2026-01-02 pending\n")),
+        "fy-table": ("a table's bars are not words", problem, problem + "\n" + "| - | - |\n" * 600 + "\n", 0, "0 error(s), 0 warning", plain),
+    })
+    for n, text in enumerate(("TBD", "...", "?", "-", "n/a", "**", "<question>", "[question].", "\n  1. [each question]")):
+        blocks[f"fy-blank-{n}"] = (f"{text.strip()!r} is no answer in the For you block", decide, f"- **You decide**: {text}\n", 1,
+                                   "no `**You decide**:` line", plain)
+    for n, (old, new) in enumerate((("## For you\n", "## For You\n"), ("## For you\n", "## For you:\n"), (decide, "2. **You decide**: nothing.\n"),
+                                    (decide, "- **You decide (0)**: nothing.\n"), (decide, "- **You decide:** None\n"))):
+        blocks[f"fy-shape-{n}"] = (f"{new.strip()!r} is read", old, new, 0, "0 error(s), 0 warning", plain)
+    cases += [(desc, fields, code, msg, key) for key, (desc, _, _, code, msg, fields) in blocks.items()]
     rule = '- Q1 replayed delivery: "Suspend once." - criteria BILL-01\n\n---'
     cases.append(("TEXT-06 the template's --- line after Answers is not read as an answer", dict(plain, answers=rule), 0, "0 error"))
     cases.append(("TEXT-06 an unquoted answer above the --- line still fails",
@@ -2098,8 +2150,10 @@ def run_spec_tooling():
                      "eb-empty": (EB, ""),
                      "eb-none": (EB, "\nNone - no third party is called\n")}
             edits.update({key: (SIZE, line) for key, (_, line, _, _) in sizes.items()})
+            edits.update({key: (old, new) for key, (_, old, new, *_) in blocks.items()})
             if drop and drop[0] in edits:
                 old, new = edits[drop[0]]
+                assert old in text, f"{desc}: the test spec no longer holds what this case edits"
                 text = text.replace(old, new, 1)
             elif drop == ["noid"]:
                 text = text.replace("**BILL-01** ", "", 1)

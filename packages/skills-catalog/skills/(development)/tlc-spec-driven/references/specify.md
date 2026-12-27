@@ -107,14 +107,20 @@ Large and Complex go through all four checks. Medium resolves the obvious ambigu
 **Run the script:** `python3 <skill-dir>/scripts/validate_spec.py <spec-path-or-feature>` checks:
 
 - the size and its reason, and the required sections
+- `## For you` first, with its four lines filled and no `nothing` where a question is open or a `Must never` row exists (a spec approved before the block existed owes none), and a warning when it passes 200 words
+- the length: a warning over 1,500 words for Medium, 2,500 for Large, 4,000 for Complex, with `## Answers` not counted
 - criteria in an EARS pattern, each starting with a well-formed requirement ID
 - each `## Must never` row proven by a criterion, each `## External behavior` row verified (an `assumed` one blocks)
 - assumptions filled, no `n` row left unasked, no `y` with no quoted answer, `## Answers` quoted and carried by criteria
 - with captures: each one binding or quoted as inspiration, cited by a criterion and shown in the spec, and every departure confirmed under an active `AD-NNN`
 
+**Write `## For you` last, and put it first.** It is the part the user has to read: about 10 lines, in plain words, that make sense without the rest. It holds what changes for whoever uses the product, each decision still theirs with your recommendation, the defaults you picked for them to correct, and what must never happen. It sums up the sections below and adds nothing they do not say. When an answer or an edit changes one of those, update the block in the same turn.
+
+**Keep the spec short.** On a length warning, cut what is said twice, what design.md will say and what no test needs. Never cut a criterion, a `Must never` row or evidence to fit. When it stays over, tell the user why when you present it.
+
 ### 6. Present the spec and stop
 
-Judge the size again (SKILL.md, Auto-Sizing), then present: the questions that block first, then the defaults you picked for the user to correct, then the size, why, and the stops it brings ("Large: you also approve the design and the tasks").
+Judge the size again (SKILL.md, Auto-Sizing), then present the `## For you` block: the questions that block first, then the defaults you picked for the user to correct. Then say the size, why, and the stops it brings ("Large: you also approve the design and the tasks").
 
 **Each answer goes into the spec twice, in the turn it arrives:** the user's words, verbatim, under `## Answers`, and what they change - a criterion, an `Out of Scope` row, or an `AD-NNN` for a departure. It is not written again as an Assumptions row; only a delegation becomes a row, holding the default you chose. Each clause of a reply - a rule, a code, a refusal, a value - is carried by a criterion named on its `## Answers` line; a clause no criterion carries is a gap. The Verifier reads the quotes, not your reading of them.
 
@@ -129,6 +135,13 @@ When the user approves, write the `**Approved**:` line under the title. Design, 
 
 **Approved**: [written when the user approves - YYYY-MM-DD - user: "their words"]
 **Size**: [Small / Medium / Large / Complex] - [about how many PRs, and why]
+
+## For you
+
+- **What changes**: [what whoever uses the product will see or be able to do, in one or two sentences]
+- **You decide**: [each question still open, in a line, with your recommendation - or nothing]
+- **Picked for you**: [each default you chose that the user may want to correct - or nothing]
+- **Must never happen**: [the harms, in a line - or nothing]
 
 ## Problem Statement
 
