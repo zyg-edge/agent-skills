@@ -69,7 +69,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 
 **Rules:**
 
-- **The number of PRs separates Medium from Large**, not the number of components: three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 PRs, <why>`
+- **The number of PRs separates Medium from Large**, not the number of services or queues: count the base, the queues and the finish together, and three or fewer is never Large. Estimate it before the spec is written and put it in the reason: `Large - about 5 PRs, <why>`
 - **Specify and Execute are always required** - you always need to know WHAT and DO it
 - **Large and Complex always have a design.md and a tasks.md**: `validate_tasks.py` refuses them without, because each stop hangs on its file
 - **Design is skipped** for Small, and for Medium when the change is straightforward (no architectural decisions, no new patterns)
@@ -80,7 +80,7 @@ Skip a script only when no code-execution tool is available; then perform the sa
 **The user knows the size.** It decides which stops they get, so it is never picked in silence:
 
 - **Say the size when you present the spec:** the size, why, and the stops it brings. Write it as `**Size**: <size> - <reason>` in spec.md. For Small there is no spec.md: say it in chat, in one line. Change it when the user asks.
-- **Judge the size again** when the spec, the design or the tasks are finished, and when the build shows more work than planned.
+- **Judge the size again** when the spec, the design, the split or the tasks are finished, and when the build shows more work than planned.
 - **When it changes,** tell the user the new size, why it changed and which stops that adds or drops, and update the `**Size**:` line in the same turn.
 - **When it gets smaller,** ask the user before you drop a stop, and keep the stop until they agree.
 

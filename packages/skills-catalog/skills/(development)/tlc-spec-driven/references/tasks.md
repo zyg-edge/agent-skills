@@ -82,6 +82,8 @@ Answer four questions, a line or two each:
    - Is every PR safe to merge alone?
    - Does each split save time or divide the review? Join the ones that do neither.
 
+**Judge the size again** (SKILL.md, Auto-Sizing): the split shows how many PRs there are. More than three makes a Medium feature Large: tell the user, and write the design and get it approved before you go on.
+
 Show the user the four answers and the drawing of the queues, then **stop, before you write any task**: a wrong split is cheap to fix here. When a base needs an interface design.md does not have, show its shape in the same message and add it there. Write the answers under `## Split`, and the reply as `**Split agreed**: <YYYY-MM-DD> - user: "<their words>"`. When the split changes later, show it and ask again.
 
 ### 5. Write the PRs
