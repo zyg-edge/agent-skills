@@ -437,7 +437,7 @@ def _appears_complete(fdir):
     if not os.path.exists(checks):
         return False
     body = _read(checks)
-    if not re.search(r"^\**\s*C\d+\s*\**\s*[-–—:]|^#{2,4}\s+S\d+\s*:|^\s*-\s*\[[ xX]\]\s*\**S\d+", body, re.MULTILINE):
+    if not re.search(r"^\**\s*C\d+\s*\**\s*[-–—:]|^#{2,4}\s+S\d+\s*:|^\s*-\s*\[[ xX]\]\s*\**(?:S|PR)\d+", body, re.MULTILINE):
         return False
     if re.search(r"^\s*-\s*\[\s\]", body, re.MULTILINE):
         return False

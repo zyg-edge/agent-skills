@@ -757,6 +757,109 @@ def run_design_stop():
     return ok
 
 
+STACK_SPEC = """# Shop Specification
+
+{approval}**Size**: Large - three services
+
+## User Stories
+
+### P1: Read the products
+
+1. **SHOP-01** WHEN a page is read THEN the system SHALL store its products
+2. **SHOP-02** IF a page is empty THEN the system SHALL store nothing
+
+### P2: Read the brand
+
+1. **SHOP-03** WHEN a page is read THEN the system SHALL store its brand
+"""
+STACK = """# Shop Tasks
+
+{approval}**PR size**: 200 - lines of logic, tests not counted, `AGENTS.md`
+**PR gate**: `echo ok`
+**Run all**: `cat results.txt`
+**Build**: `exit 0`
+
+## PRs
+
+- [x] **PR1** Fetch the pages - none: PR2 and PR3 build on it
+  Needs: nothing; Lines: ~150
+  Tasks: fetch a page; share the types
+- [x] **PR2** Read the products - SHOP-01..02
+  Needs: PR1; Lines: ~190
+- [ ] **PR3** Read the brand - SHOP-03
+  Needs: PR1; Lines: ~80; Ships with: PR2 - one deploy
+"""
+
+
+def run_pr_stack():
+    """tasks.md is one stack of PRs: the lines between them hold, and a goal is proven once its PRs are done."""
+    if not (shipped("validate_tasks") and shipped("check_proofs")):
+        return True
+    ok = True
+
+    def tell(script, desc, passed, detail=""):
+        nonlocal ok
+        ok = ok and passed
+        print(f"  {'ok     ' if passed else 'BROKEN '} {script}: {desc}" + ("" if passed else f" - {detail.strip()[:400]}"))
+
+    def feature(tasks, results=""):
+        root = tempfile.mkdtemp(prefix="pr-stack-")
+        fdir = os.path.join(root, ".specs", "features", FEATURE)
+        os.makedirs(fdir)
+        write_artifact(os.path.join(fdir, "spec.md"), STACK_SPEC.replace("{approval}", APPROVAL))
+        write_artifact(os.path.join(fdir, "design.md"), "# Shop Design\n\n" + APPROVAL + "**Reviewed**: review.md\n")
+        write_artifact(os.path.join(fdir, "review.md"), REVIEW.replace("{resolution}", "fixed - design.md Components"))
+        write_artifact(os.path.join(fdir, "tasks.md"), tasks.replace("{approval}", APPROVAL))
+        write_artifact(os.path.join(root, "results.txt"), results)
+        return root, fdir
+
+    # (description, text to replace, its replacement, exit, message)
+    for desc, old, new, want_code, want_frag in [
+        ("a stack whose lines hold passes", "", "", 0, "0 error(s), 0 warning(s)"),
+        ("the longest line is counted in lines", "", "", 0, "Longest line: PR1 -> PR2 (~340 of ~420 lines)"),
+        ("the first goal is a checkpoint after its last PR", "", "", 0, "Checkpoint after PR2: P1: Read the products"),
+        ("the second goal is a checkpoint after its last PR", "", "", 0, "Checkpoint after PR3: P2: Read the brand"),
+        ("a PR that ships with another says so", "", "", 0, "PR3 needs PR1, ships with PR2"),
+        ("a longer estimate moves the longest line", "~80", "~195", 0, "Longest line: PR1 -> PR3 (~345"),
+        ("a PR that closes nothing and gives no reason fails", " - none: PR2 and PR3 build on it", "", 1,
+         "PR1: names no requirement ID"),
+        ("a reason left as the template fails", "none: PR2 and PR3 build on it", "none: [why]", 1, "PR1: names no requirement ID"),
+        ("a PR with no Needs fails", "Needs: nothing; ", "", 1, "PR1: no `Needs:`"),
+        ("a PR with no Lines fails", "Needs: PR1; Lines: ~190", "Needs: PR1", 1, "PR2: no `Lines:"),
+        ("a PR that needs a later one fails", "Needs: nothing", "Needs: PR3", 1, "PR1: needs PR3, which does not come before it"),
+        ("a PR that needs itself fails", "Needs: PR1; Lines: ~190", "Needs: PR2; Lines: ~190", 1, "PR2: needs PR2, which does not"),
+        ("a PR that needs an unknown one fails", "Needs: PR1; Lines: ~190", "Needs: PR9; Lines: ~190", 1, "PR2: needs PR9, which is not"),
+        ("a PR that ships with an unknown one fails", "Ships with: PR2", "Ships with: PR9", 1, "PR3: ships with PR9"),
+        ("a requirement on two PRs fails", "brand - SHOP-03", "brand - SHOP-02, SHOP-03", 1, "PR3: SHOP-02 is already on PR2"),
+        ("a requirement on no PR fails", "SHOP-01..02", "SHOP-01", 1, "SHOP-02: no PR closes it"),
+        ("a PR over the limit warns", "~190", "~260", 0, "WARN  PR2: ~260 lines is over the limit of 200"),
+        ("a list with no PR size fails", "**PR size**: 200 - lines of logic, tests not counted, `AGENTS.md`\n", "", 1, "no `**PR size**:` line"),
+        ("a list with no PR gate fails", "**PR gate**: `echo ok`\n", "", 1, "no `PR gate:` line"),
+        ("a PR inside a code block is not one", "## PRs\n", "## PRs\n\n```\n- [ ] **PR7** x\n```\n", 0, "0 error(s), 0 warning(s)"),
+    ]:
+        root, _ = feature(STACK.replace(old, new, 1) if old else STACK)
+        code, out = run_script("validate_tasks.py", FEATURE, "--root", root)
+        shutil.rmtree(root, ignore_errors=True)
+        tell("validate_tasks.py", desc, code == want_code and want_frag in out and (not old or old in STACK), f"exit {code}: {out}")
+
+    products = "ok SHOP-01 stores products\nok SHOP-02 stores nothing\n"
+    for desc, tasks, results, want_code, want_frag in [
+        ("--closed passes when each finished goal is proven", STACK, products, 0, "2 requirement(s) of the PRs checked off - 2 pass, 0 fail"),
+        ("--closed fails a finished requirement no test names", STACK, "ok SHOP-01 stores products\n", 1, "SHOP-02: **no test names it**"),
+        ("--closed fails when the run is red", STACK.replace("`cat results.txt`", "`cat results.txt; exit 3`"), products, 1, "its run is red"),
+        ("--closed does not run the build", STACK.replace("`exit 0`", "`exit 3`"), products, 0, "0 fail"),
+        ("--closed leaves a picture for the end", STACK.replace("[x] **PR2** Read the products - SHOP-01..02", "[x] **PR2** Read - SHOP-01")
+         + "\n## Checks\n\n**C1** - the list matches (SHOP-01)\nProof: browser captures/list.running.png\n", "", 0, "0 fail"),
+        ("--closed with no PR done is a usage error", STACK.replace("[x]", "[ ]"), products, 2, "found no requirement"),
+    ]:
+        root, fdir = feature(tasks, results)
+        code, out = run_script("check_proofs.py", FEATURE, "--root", root, "--closed")
+        wrote = os.path.exists(os.path.join(fdir, "proofs.md"))
+        shutil.rmtree(root, ignore_errors=True)
+        tell("check_proofs.py", desc, code == want_code and want_frag in out and not wrote, f"exit {code}, wrote={wrote}: {out}")
+    return ok
+
+
 TICKET = r"[A-Z][A-Z0-9]*-\d+: .+"
 COMMITS_STATE = """# STATE
 
@@ -1147,8 +1250,8 @@ def run_tooling():
             ("--execute fails with the spec unapproved", "", approval, ["--execute"], 1, "spec.md has no"),
             ("--execute fails with the tasks unapproved", approval, "**Status**: Approved\n", ["--execute"], 1,
              "tasks.md has no"),
-            ("--execute fails a Build line red before the first slice", approval, approval, ["--execute"], 1,
-             "Build is red before the first slice: `exit 3` exit 3"),
+            ("--execute fails a Build line red before the first PR", approval, approval, ["--execute"], 1,
+             "Build is red before the first PR: `exit 3` exit 3"),
             ("a Build line red before approval is not run", "", "", [], 0, "0 error"),
             ("before approval the tasks are validated without one", "", "", [], 0, ""),
             ("a run proof with no Run line fails", "", "", [], 1, "no `Run unit: <command>` line defines it"),
@@ -1157,9 +1260,9 @@ def run_tooling():
             ("a tasks.md with no Checks section is accepted", "", "", [], 0, "0 error"),
             ("an old tasks.md with a Mutations line is accepted", "", "", [], 0, "0 error"),
             ("a slice with no IDs fails", "", "", [], 1, "S1: names no requirement ID"),
-            ("a tasks.md with no slice fails", "", "", [], 1, "no slices"),
-            ("a tasks.md with no Slice gate line fails", "", "", [], 1, "no `Slice gate:` line"),
-            ("a requirement no slice closes fails", "", "", [], 1, "BILL-01: no slice closes it"),
+            ("a tasks.md with no slice fails", "", "", [], 1, "no PRs ("),
+            ("a tasks.md with no Slice gate line fails", "", "", [], 1, "no `PR gate:` line"),
+            ("a requirement no slice closes fails", "", "", [], 1, "BILL-01: no PR closes it"),
             ("a slice closing an ID the spec lacks fails", "", "", [], 1, "S1: closes BILL-02, which no criterion"),
             ("an old tasks.md with ### S1 and Closes is accepted", "", "", [], 0, "0 error"),
             ("a Must never row with no mechanism in design.md fails", "", "", [], 1, "Must never N1: design.md names no mechanism"),
@@ -1243,6 +1346,7 @@ def run_tooling():
                       f"got exit={code}: {out.strip()[:300]}")
 
     ok = run_design_stop() and ok
+    ok = run_pr_stack() and ok
     ok = run_commit_format() and ok
     ok = run_cleanups() and ok
 
